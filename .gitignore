@@ -1,0 +1,11 @@
+# Machine-local caches that must never be committed
+.cache/
+.local/
+.npm/
+.config/
+node_modules/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
