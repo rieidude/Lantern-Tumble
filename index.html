@@ -62,10 +62,11 @@ button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--gold);outl
 h1,h2{margin:.2em 0}.tag{opacity:.85;font-size:14px}
 .topbar{display:flex;gap:8px;align-items:center;margin-bottom:6px}.topbar .title{flex:1;min-width:0;text-align:center;font-weight:800;color:#fff;font-size:18px;text-shadow:0 2px 6px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stageWrap{position:relative;flex:1;min-height:0;background:#1d2650;border-radius:16px;overflow:hidden;border:2px solid #00000055;width:100%;max-width:860px;margin:0 auto}
-canvas#game{display:block;position:absolute;inset:0;width:100%;height:100%}
+canvas#game{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none}
 #helpers{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}#helpers button{flex:1 1 0;min-width:0;font-size:12px;white-space:nowrap;padding:9px 4px;letter-spacing:-.2px}
 #helpers .badge{margin-left:3px;padding:1px 5px}
 .badge{background:var(--gold);border-radius:10px;padding:1px 7px;margin-left:4px;display:inline-block}
+.coinBadge{background:var(--paper);border:2px solid #3A2A2033}
 .panel{background:var(--paper);border-radius:16px;padding:16px;box-shadow:0 8px 24px #0008;margin:10px 0;border:2px solid #3A2A2033}
 .heroImg{width:170px;height:170px;object-fit:contain;border-radius:50%;border:4px solid var(--gold);background:radial-gradient(circle,#FFE9A8,#FFC94D)}
 .heroFallback{width:170px;height:170px}.center{text-align:center}
@@ -89,6 +90,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 .shopItem.active .shopName{color:#1a6b5a}
 .shopItem button{flex:none;min-height:44px;padding:8px 12px;font-size:14px;white-space:nowrap}
 .shopNote{font-size:12px;opacity:.7;margin:8px 0 0;line-height:1.3}
+.coin{display:inline-block;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFF3C4,#E0AE45 62%,#A9761F);border:2px solid #3A2A20;vertical-align:-2px}
 </style>
 </head>
 <body>
@@ -101,14 +103,15 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 <p class="tag" style="color:#dfe6ff">Festival night on the hillside. Tumble the panda troupes, catch the lanterns, light the sky.</p>
 <div class="row"><button class="primary" style="font-size:20px" id="btnPlay">Play</button></div>
 <div class="row"><button id="btnNightly">Nightly Lantern <span id="streakBadge"></span></button><button id="btnEndless" disabled>Endless</button></div>
-<div class="row"><button id="btnMap">Journey map</button><button id="btnShop">Shop <span id="bambooTop" class="badge">0</span></button></div>
+<div class="row"><button id="btnMap">Journey map</button><button id="btnShop">Shop <span class="badge coinBadge"><span class="coin"></span> <span id="coinTop">0</span></span></button></div>
+<p class="tag" style="color:#dfe6ff">Bamboo <b id="bambooTop">0</b></p>
 <div class="row"><button id="btnHow">How to play</button><button id="btnSettings">Settings</button></div>
 <div class="row"><button id="btnInstall" style="display:none">Install app</button></div>
 <p class="tag" id="iosHint" style="color:#dfe6ff;display:none">On iPhone: tap Share, then Add to Home Screen.</p>
 <button id="btnUpdate" style="display:none">Update ready - tap to refresh</button>
 </section>
 <section id="mapScreen" class="screen">
-<div class="topbar"><button id="mapBack">Back</button><div class="title">Journey - 10 places</div><span class="badge"><span id="bambooMap">0</span></span></div>
+<div class="topbar"><button id="mapBack">Back</button><div class="title">Journey - 10 places</div><span class="badge coinBadge"><span class="coin"></span> <span id="coinMap">0</span></span></div>
 <div id="placeList" class="scroll"></div>
 </section>
 <section id="gameScreen" class="screen" style="padding-left:6px;padding-right:6px">
@@ -118,6 +121,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 <div class="colSide">
 <div class="panel sidePanel">
 <div class="kv"><span>Bamboo</span><b id="bambooGame">0</b></div>
+<div class="kv"><span>Coins</span><b id="coinGame">0</b></div>
 <div class="kv"><span>Stars earned</span><b id="starsGame">0</b></div>
 <p class="tag" id="levelHintText">Tap a troupe to tumble it out.</p>
 </div>
@@ -144,8 +148,9 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 <div class="colRight" style="display:none"></div>
 </section>
 <section id="shopScreen" class="screen">
-<div class="topbar"><button id="shopBack">Back</button><div class="title">Lantern Shop</div><span class="badge"><span id="bambooShop">0</span></span></div>
-<div class="scroll"><div class="panel"><h2>Helpers</h2><div id="shopHelpers"></div></div>
+<div class="topbar"><button id="shopBack">Back</button><div class="title">Lantern Shop</div><span class="badge coinBadge"><span class="coin"></span> <span id="coinShop">0</span></span></div>
+<div class="scroll"><div class="panel"><h2>Exchange</h2><div id="shopExchange"></div><p class="shopNote" id="exchangeNote"></p></div>
+<div class="panel"><h2>Helpers</h2><div id="shopHelpers"></div></div>
 <div class="panel"><h2>Pandas</h2><div id="shopPandas"></div><p id="shopPandaNote" class="shopNote"></p></div>
 <div class="panel"><h2>Lantern shapes</h2><div id="shopShapes"></div></div>
 <div class="panel"><h2>Mat patterns</h2><div id="shopPatterns"></div></div></div>
@@ -184,6 +189,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 <li><b>Fogged lanterns</b> look grey - only the first five of a river show their colour.</li>
 <li><b>Two rivers</b> - each half has its own NEXT lantern, so check both.</li>
 </ul>
+<h2>Bamboo and coins</h2>
+<p>Every level you clear pays <b>bamboo</b>. The shop takes <b>coins</b>, and the shop's Exchange panel turns bamboo into coins at <b>10 bamboo = 1 coin</b>. Buying the whole catalogue takes well over one playthrough, so choose what matters to you first.</p>
 <h2>Stuck?</h2>
 <p>If every mat is busy and the next lantern matches none of them, nothing can move. Undo a move, add a spare mat, or restart the level.</p>
 <p class="tag">Keyboard: arrow keys pick a troupe, Enter sends it, U undoes, Esc pauses.</p>
@@ -202,7 +209,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 <p>The mats are full and the front lantern matches none of them. Take a breath - you can undo.</p>
 <div class="row"><button class="primary" id="stuckUndo">Undo</button><button id="stuckSpare">Spare mat</button></div>
 <div class="row"><button id="stuckRestart">Restart</button><button id="stuckClose">Keep looking</button></div></div></div>
-<div class="overlay" id="resetDlg"><div class="dialog"><h2>Reset everything?</h2><p>Progress, stars, bamboo and helpers will be cleared.</p>
+<div class="overlay" id="resetDlg"><div class="dialog"><h2>Reset everything?</h2><p>Progress, stars, bamboo, coins and helpers will be cleared.</p>
 <div class="row"><button class="primary" id="resetYes">Yes, reset</button><button id="resetNo">Keep my progress</button></div></div></div>
 <script>
 "use strict";
@@ -219,11 +226,14 @@ const COLOURS=[
  {id:"pink",hex:"#F07BB0",sym:"blossom",name:"Pink"}];
 const CAP={1:2,2:4,3:6};
 const PLACES=["Bamboo Hollow","Misty Terraces","Plum Orchard","Stone Garden","Reed Marsh","Moonlit Pines","Hot Springs","Cloud Steps","Snow Lantern Pass","Summit Festival"];
-const SHAPES=[{id:"round",name:"Round lantern",cost:40},{id:"petal",name:"Petal lantern",cost:50},{id:"diamond",name:"Diamond lantern",cost:50},{id:"moon",name:"Crescent lantern",cost:60},{id:"fish",name:"Fish lantern",cost:70},{id:"star",name:"Star lantern",cost:80}];
-const PATTERNS=[{id:"plain",name:"Plain weave",cost:0},{id:"check",name:"Checker weave",cost:40},{id:"ring",name:"Ring weave",cost:50},{id:"stripe",name:"Stripe weave",cost:50},{id:"dot",name:"Dot weave",cost:60},{id:"gold",name:"Gold weave",cost:70}];
+/* Shop prices are in COINS. Bamboo is the level reward; coins are bought
+   with it at 10:1, so the whole catalogue costs far more than one playthrough
+   earns - you cannot simply buy everything on the way through. */
+const SHAPES=[{id:"round",name:"Round lantern",cost:0},{id:"petal",name:"Petal lantern",cost:22},{id:"diamond",name:"Diamond lantern",cost:26},{id:"moon",name:"Crescent lantern",cost:30},{id:"fish",name:"Fish lantern",cost:35},{id:"star",name:"Star lantern",cost:40}];
+const PATTERNS=[{id:"plain",name:"Plain weave",cost:0},{id:"check",name:"Checker weave",cost:18},{id:"ring",name:"Ring weave",cost:22},{id:"stripe",name:"Stripe weave",cost:26},{id:"dot",name:"Dot weave",cost:30},{id:"gold",name:"Gold weave",cost:35}];
 /* Panda designs. The base panda is drawn procedurally; a variant adds an
    accessory on top, so every one of them reads at board size. */
-const PANDAS=[{id:"classic",name:"Classic panda",cost:0},{id:"bamboo",name:"Bamboo hat panda",cost:40},{id:"bow",name:"Bow panda",cost:50},{id:"star",name:"Star badge panda",cost:60},{id:"lantern",name:"Lantern charm panda",cost:70}];
+const PANDAS=[{id:"classic",name:"Classic panda",cost:0},{id:"bamboo",name:"Bamboo hat panda",cost:30},{id:"bow",name:"Bow panda",cost:35},{id:"star",name:"Star badge panda",cost:40},{id:"lantern",name:"Lantern charm panda",cost:45}];
 const TIPS={
  trio:{title:"Trios",text:"Three pandas roll as one troupe. A trio mat holds 6 lanterns - more than any other.",icon:"Trio"},
  rocks:{title:"Rocks",text:"Rocks never move. A troupe that rolls into one just bumps and rolls back - pick another troupe.",icon:"Rock"},
@@ -529,7 +539,7 @@ function botScore(gen,n){let wins=0,bl=0;for(let i=0;i<n;i++){const rng=mulberry
 function botWinRate(level,gen){return botWinRateN(gen,100)}
 /* ============ STORAGE ============ */
 const SAVE_KEY="lanternTumble.save.v1";let memSave=null;
-function defaultSave(){return {version:1,unlocked:1,stars:{},bamboo:120,helpers:{spare:3,whistle:3,hint:3},ownedShapes:["round"],ownedPatterns:["plain"],ownedPandas:["classic"],shape:"round",pattern:"plain",panda:"classic",settings:{music:true,sound:true,vibrate:true,confirm:false,largeSym:false,reduced:false,customPanda:false},streak:0,lastNightly:"",seenTips:{},current:{mode:"journey",level:1,moves:[]},endlessBest:0}}
+function defaultSave(){return {version:1,unlocked:1,stars:{},bamboo:120,coins:0,helpers:{spare:3,whistle:3,hint:3},ownedShapes:["round"],ownedPatterns:["plain"],ownedPandas:["classic"],shape:"round",pattern:"plain",panda:"classic",settings:{music:true,sound:true,vibrate:true,confirm:false,largeSym:false,reduced:false,customPanda:false},streak:0,lastNightly:"",seenTips:{},current:{mode:"journey",level:1,moves:[]},endlessBest:0}}
 function loadSave(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return defaultSave();const s=JSON.parse(raw);if(!s||typeof s!=="object"||s.version!==1)return defaultSave();const d=defaultSave();return Object.assign(d,s,{settings:Object.assign(d.settings,s.settings||{}),helpers:Object.assign(d.helpers,s.helpers||{}),current:Object.assign(d.current,s.current||{})})}catch(e){return defaultSave()}}
 function saveSave(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE))}catch(e){memSave=JSON.stringify(SAVE)}}
 let SAVE=loadSave();
@@ -537,13 +547,16 @@ function announce(msg){const el=document.getElementById("ariaLive");if(el){el.te
 let toastTimer=null;function toast(msg){const el=document.getElementById("toast");if(!el)return;el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2400)}
 let HERO_LOADED=false;let PANDA_IMG=null;
 function dailyNumber(){const d=new Date();return ((d.getFullYear()*372+d.getMonth()*31+d.getDate()*7)%100)+1}
-function refreshBadges(){const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};set("bambooTop",SAVE.bamboo);set("bambooMap",SAVE.bamboo);set("bambooShop",SAVE.bamboo);set("bambooGame",SAVE.bamboo);set("starsGame",Object.values(SAVE.stars).reduce((a,b)=>a+b,0));const sb=document.getElementById("streakBadge");if(sb)sb.textContent=SAVE.streak>0?("🔥 "+SAVE.streak):""}
+function refreshBadges(){const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};set("bambooTop",SAVE.bamboo);set("bambooGame",SAVE.bamboo);set("coinTop",SAVE.coins);set("coinMap",SAVE.coins);set("coinShop",SAVE.coins);set("coinGame",SAVE.coins);set("starsGame",Object.values(SAVE.stars).reduce((a,b)=>a+b,0));const sb=document.getElementById("streakBadge");if(sb)sb.textContent=SAVE.streak>0?("🔥 "+SAVE.streak):""}
 function vibrate(ms){if(SAVE.settings.vibrate&&navigator.vibrate)try{navigator.vibrate(ms)}catch(e){}}
 /* ============ AUDIO ============ */
 const AudioSys={ctx:null,master:null,musicGain:null,sfxGain:null,musicTimer:null,step:0,started:false,
- init(){if(this.ctx)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;this.ctx=new AC();this.master=this.ctx.createGain();this.master.gain.value=.9;this.master.connect(this.ctx.destination);this.musicGain=this.ctx.createGain();this.musicGain.gain.value=.5;this.musicGain.connect(this.master);this.sfxGain=this.ctx.createGain();this.sfxGain.gain.value=.9;this.sfxGain.connect(this.master);this.startMusic()}catch(e){}},
+ init(){if(this.ctx)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;this.ctx=new AC();this.master=this.ctx.createGain();this.master.gain.value=.9;this.master.connect(this.ctx.destination);this.musicGain=this.ctx.createGain();this.musicGain.gain.value=.5;this.musicGain.connect(this.master);this.sfxGain=this.ctx.createGain();this.sfxGain.gain.value=.9;this.sfxGain.connect(this.master);this.applySettings();this.startMusic()}catch(e){}},
  resume(){if(this.ctx&&this.ctx.state==="suspended")this.ctx.resume().catch(()=>{})},
- tone(freq,dur,type,vol,when,dest){if(!this.ctx)return;const t=when||this.ctx.currentTime;const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=type||"sine";o.frequency.value=freq;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||.2,t+.02);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(dest||this.sfxGain);o.start(t);o.stop(t+dur+.05)},
+ /* One place owns the two buses, so a switch takes effect on the note that
+    is already playing - not on the next one. */
+ applySettings(){if(!this.ctx)return;if(this.musicGain)this.musicGain.gain.value=SAVE.settings.music?0.5:0;if(this.sfxGain)this.sfxGain.gain.value=SAVE.settings.sound?0.9:0},
+ tone(freq,dur,type,vol,when,dest){if(!this.ctx)return;const d=dest||this.sfxGain;if(d===this.sfxGain&&!SAVE.settings.sound)return;const t=when||this.ctx.currentTime;const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=type||"sine";o.frequency.value=freq;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||.2,t+.02);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(d);o.start(t);o.stop(t+dur+.05)},
  pluck(freq,when){if(!this.ctx)return;const t=when||this.ctx.currentTime;const o=this.ctx.createOscillator(),g=this.ctx.createGain(),f=this.ctx.createBiquadFilter();o.type="triangle";o.frequency.value=freq;f.type="lowpass";f.frequency.value=1600;g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.0001,t+1.1);o.connect(f);f.connect(g);g.connect(this.musicGain);o.start(t);o.stop(t+1.2)},
  pad(freq,when){if(!this.ctx)return;const t=when||this.ctx.currentTime;const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type="sine";o.frequency.value=freq;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+1.2);g.gain.linearRampToValueAtTime(0,t+4);o.connect(g);g.connect(this.musicGain);o.start(t);o.stop(t+4.1)},
  startMusic(){if(!this.ctx||this.musicTimer)return;const scale=[261.6,293.7,329.6,392,440,493.9,587.3];const tick=()=>{if(!SAVE.settings.music){this.musicTimer=setTimeout(tick,600);return}const step=this.step++;if(step%16===0)this.pad(scale[0]);if(step%16===8)this.pad(scale[3]);if(step%2===0&&Math.random()<.55){const n=scale[(Math.random()*scale.length)|0];this.pluck(n)}if(step%16===12&&Math.random()<.5)this.pluck(scale[(Math.random()*scale.length)|0]*2);this.musicTimer=setTimeout(tick,420)};tick()},
@@ -1093,14 +1106,19 @@ function whistleMove(state,id){
  ns.mats[mi]={troupeId:id,colour:nt.colour,size:nt.size,carried:0};ns.troupes=ns.troupes.filter(x=>x.id!==id);ns.moved++;events.push({type:"land",troupeId:id,mat:mi});
  afterLeaving(ns,events);return {state:ns,events,result:"ok"}}
 /* ============ LEVEL LOADING ============ */
-async function loadLevel(level,mode){
+/* fresh=true means "start this level over": the saved moves are dropped
+   instead of replayed. Without it, Restart reloads the level and then replays
+   the moves you had already made - so it looks like nothing happened. */
+async function loadLevel(level,mode,fresh){
  G.mode=mode;G.level=level;G.undoStack=[];G.history=[];G.moves=0;G.helpersUsed=0;G.spareUsed=false;G.pendingConfirm=null;G.animBusy=false;G.animQueue=[];
  document.getElementById("levelTitle").textContent=(mode==="nightly"?"Nightly Lantern":(mode==="endless"?"Endless "+level:"Level "+level))+" · "+(PLACES[Math.floor((level-1)/10)]||PLACES[0]);
  document.getElementById("levelHintText").textContent="Tap a troupe - it tumbles the way its arrow points.";
  const gen=await genLevel(level,0);if(!gen){announce("Could not load level");return}
  G.state=gen.state;G.startState=cloneState(gen.state);G.solution=gen.solution;G.params=gen.params;
- if(SAVE.current&&SAVE.current.level===level&&SAVE.current.mode===mode&&SAVE.current.moves&&SAVE.current.moves.length){
-  let s=cloneState(gen.state);for(const id of SAVE.current.moves){const r=applyMove(s,id);if(r.result==="blocked"||r.result==="noMat")break;s=r.state}G.state=s;G.history=SAVE.current.moves.slice();G.moves=G.history.length}
+ const saved=SAVE.current&&SAVE.current.level===level&&SAVE.current.mode===mode?SAVE.current:null;
+ if(fresh){if(saved){saved.moves=[];saveSave()}}
+ else if(saved&&saved.moves&&saved.moves.length){
+  let s=cloneState(gen.state);for(const id of saved.moves){const r=applyMove(s,id);if(r.result==="blocked"||r.result==="noMat")break;s=r.state}G.state=s;G.history=saved.moves.slice();G.moves=G.history.length}
  showScreen("gameScreen");
  resizeCanvas();startLoop();renderHelpers();refreshBadges();checkTooltips();announce("Level "+level)}
 async function pregenNext(){if(G.mode!=="journey"||G.level>=100)return;const g=await genLevel(G.level+1,0);G.pregen=g}
@@ -1124,7 +1142,7 @@ function showWin(stars,reward){
  const d=document.getElementById("winDlg");d.classList.add("show");
  document.getElementById("winTitle").textContent=G.mode==="nightly"?"Nightly Lantern complete!":(G.mode==="endless"?"Endless level clear!":"Level clear!");
  document.getElementById("winStars").textContent="★".repeat(stars)+"☆".repeat(3-stars);
- document.getElementById("winText").textContent="+"+reward+" bamboo earned in "+G.moves+" moves."+(SAVE.streak&&G.mode==="nightly"?" Streak: "+SAVE.streak+" days 🔥":"");
+ document.getElementById("winText").textContent="+"+reward+" bamboo earned in "+G.moves+" moves. Exchange it for coins in the shop."+(SAVE.streak&&G.mode==="nightly"?" Streak: "+SAVE.streak+" days 🔥":"");
  const hero=document.getElementById("winHero");if(hero){hero.classList.remove("hop");void hero.offsetWidth;hero.classList.add("hop")}}
 function hideWin(){document.getElementById("winDlg").classList.remove("show")}
 function showStuck(){const d=document.getElementById("stuckDlg");d.classList.add("show");const sp=document.getElementById("stuckSpare");if(sp)sp.disabled=(G.spareUsed||!G.state||G.state.mats.length>(G.params&&G.params.mats||4))}
@@ -1139,6 +1157,31 @@ function drawShopSpare(c){drawMat(c,28,30,null,0.58,0,false,SAVE.pattern,true);c
 function drawShopWhistle(c){c.save();c.translate(34,29);c.fillStyle="#cfd8e8";c.strokeStyle="#3A2A20";c.lineWidth=2;c.beginPath();c.moveTo(-14,-5);c.quadraticCurveTo(-14,-13,-4,-13);c.lineTo(8,-13);c.quadraticCurveTo(15,-13,15,-6);c.lineTo(15,6);c.quadraticCurveTo(15,13,8,13);c.lineTo(-4,13);c.quadraticCurveTo(-14,13,-14,6);c.closePath();c.fill();c.stroke();c.fillStyle="#9aa6bd";c.beginPath();c.moveTo(-14,-8);c.lineTo(-23,-4);c.lineTo(-23,4);c.lineTo(-14,8);c.closePath();c.fill();c.stroke();c.fillStyle="#3A2A20";c.beginPath();c.arc(3,0,4.5,0,Math.PI*2);c.fill();c.strokeStyle="#e0ae45";c.lineWidth=2.6;c.beginPath();c.arc(17,0,8,-.85,.85);c.stroke();c.beginPath();c.arc(17,0,13,-.85,.85);c.stroke();c.restore()}
 function drawShopHint(c){drawPanda(c,22,36,0.85,0,true,"#E5432D",SAVE.shape);drawDirArrow(c,62,34,3,"#F7CE3E",16)}
 let shopBackTo="titleScreen";
+/* Bamboo is what a level pays. Coins are what the shop takes, at 10 bamboo for
+   one coin. The whole catalogue costs far more than a single playthrough
+   earns, so buying everything takes several runs. */
+const BAMBOO_PER_COIN=10;
+function buildExchange(){
+ const el=document.getElementById("shopExchange");if(!el)return;
+ const note=document.getElementById("exchangeNote");
+ const maxCoins=Math.floor(SAVE.bamboo/BAMBOO_PER_COIN);
+ el.innerHTML="";
+ const row=document.createElement("div");row.className="row";
+ const mk=(n,label)=>{
+  const b=document.createElement("button");b.innerHTML=label;
+  b.disabled=SAVE.bamboo<n*BAMBOO_PER_COIN;
+  b.onclick=()=>{if(SAVE.bamboo<n*BAMBOO_PER_COIN){toast("Not enough bamboo");return}SAVE.bamboo-=n*BAMBOO_PER_COIN;SAVE.coins+=n;saveSave();showShop();toast("+"+n+" coins")};
+  row.appendChild(b)};
+ mk(1,"1 <span class=\"coin\"></span>");mk(10,"10 <span class=\"coin\"></span>");
+ const all=document.createElement("button");all.innerHTML="All ("+maxCoins+" <span class=\"coin\"></span>)";
+ all.disabled=maxCoins<1;
+ all.onclick=()=>{if(maxCoins<1){toast("Not enough bamboo");return}SAVE.bamboo-=maxCoins*BAMBOO_PER_COIN;SAVE.coins+=maxCoins;saveSave();showShop();toast("+"+maxCoins+" coins")};
+ row.appendChild(all);
+ const bal=document.createElement("div");bal.className="shopSub";bal.style.marginBottom="8px";
+ bal.innerHTML="You have <b>"+SAVE.bamboo+"</b> bamboo 🎋 and <b>"+SAVE.coins+"</b> coins.";
+ el.appendChild(bal);el.appendChild(row);
+ if(note)note.textContent="10 bamboo = 1 coin. Levels pay bamboo; the shop takes coins.";
+}
 function showShop(){
  const act=document.querySelector(".screen.active");
  if(act&&act.id&&act.id!=="shopScreen")shopBackTo=act.id;
@@ -1148,6 +1191,7 @@ function showShop(){
  if(!SAVE.ownedPandas.includes("classic"))SAVE.ownedPandas.push("classic");
  const pn=document.getElementById("shopPandaNote");
  if(pn)pn.textContent=(PANDA_IMG&&PANDA_IMG.naturalWidth)?"A custom panda.png is in use and overrides these designs.":"";
+ buildExchange();
  const build=(elId,items)=>{
   const el=document.getElementById(elId);el.innerHTML="";
   items.forEach(it=>{
@@ -1158,11 +1202,11 @@ function showShop(){
    const sb=document.createElement("div");sb.className="shopSub";sb.textContent=it.sub();
    txt.appendChild(nm);txt.appendChild(sb);
    const b=document.createElement("button");b.className="btn small";
-   const st=it.state();b.textContent=st.label;if(st.disabled)b.disabled=true;
+   const st=it.state();b.innerHTML=st.label;if(st.disabled)b.disabled=true;
    if(st.active)row.classList.add("active");
    b.onclick=()=>{
     const s=it.state();
-    if(s.action==="buy"){if(SAVE.bamboo<it.cost){toast("Not enough bamboo");return}SAVE.bamboo-=it.cost;it.buy();saveSave();showShop();renderHelpers();return}
+    if(s.action==="buy"){if(SAVE.coins<it.cost){toast("Not enough coins");return}SAVE.coins-=it.cost;it.buy();saveSave();showShop();renderHelpers();return}
     if(s.action==="equip"){it.equip();saveSave();showShop();renderHelpers();return}
    };
    row.appendChild(ic.cv);row.appendChild(txt);row.appendChild(b);
@@ -1170,12 +1214,12 @@ function showShop(){
   });
  };
  build("shopHelpers",[
-  {name:"Spare mat ×1",cost:40,draw:c=>drawShopSpare(c),sub:()=>"Opens one more mat · you have "+SAVE.helpers.spare,state:()=>({label:"40 🎋",action:"buy"}),buy:()=>{SAVE.helpers.spare++}},
-  {name:"Whistle ×1",cost:50,draw:c=>drawShopWhistle(c),sub:()=>"Wakes every sleepy troupe · you have "+SAVE.helpers.whistle,state:()=>({label:"50 🎋",action:"buy"}),buy:()=>{SAVE.helpers.whistle++}},
-  {name:"Hint ×1",cost:40,draw:c=>drawShopHint(c),sub:()=>"Shows the next troupe to send · you have "+SAVE.helpers.hint,state:()=>({label:"40 🎋",action:"buy"}),buy:()=>{SAVE.helpers.hint++}}]);
- build("shopPandas",PANDAS.map(pd=>({name:pd.name,cost:pd.cost,draw:c=>drawPanda(c,38,33,1.15,0,true,"#E5432D",SAVE.shape,pd.id,true),sub:()=>SAVE.panda===pd.id?"In use now":(SAVE.ownedPandas.includes(pd.id)?"Owned":"Not owned yet"),state:()=>{if(SAVE.panda===pd.id)return{label:"In use ✓",disabled:true,active:true};if(SAVE.ownedPandas.includes(pd.id))return{label:"Equip",action:"equip"};return{label:pd.cost+" 🎋",action:"buy"}},buy:()=>{SAVE.ownedPandas.push(pd.id);SAVE.panda=pd.id},equip:()=>{SAVE.panda=pd.id}})));
- build("shopShapes",SHAPES.map(sh=>({name:sh.name,cost:sh.cost,draw:c=>drawLantern(c,38,33,17,"red",false,sh.id,true),sub:()=>SAVE.shape===sh.id?"In use now":(SAVE.ownedShapes.includes(sh.id)?"Owned":"Not owned yet"),state:()=>{if(SAVE.shape===sh.id)return{label:"In use ✓",disabled:true,active:true};if(SAVE.ownedShapes.includes(sh.id))return{label:"Equip",action:"equip"};return{label:sh.cost+" 🎋",action:"buy"}},buy:()=>{SAVE.ownedShapes.push(sh.id);SAVE.shape=sh.id},equip:()=>{SAVE.shape=sh.id}})));
- build("shopPatterns",PATTERNS.map(p=>({name:p.name,cost:p.cost,draw:c=>drawMat(c,38,28,null,0.58,0,false,p.id,true),sub:()=>SAVE.pattern===p.id?"In use now":(SAVE.ownedPatterns.includes(p.id)?"Owned":"Not owned yet"),state:()=>{if(SAVE.pattern===p.id)return{label:"In use ✓",disabled:true,active:true};if(SAVE.ownedPatterns.includes(p.id))return{label:"Equip",action:"equip"};return{label:p.cost+" 🎋",action:"buy"}},buy:()=>{SAVE.ownedPatterns.push(p.id);SAVE.pattern=p.id},equip:()=>{SAVE.pattern=p.id}})))}
+  {name:"Spare mat ×1",cost:8,draw:c=>drawShopSpare(c),sub:()=>"Opens one more mat · you have "+SAVE.helpers.spare,state:()=>({label:"8 <span class=\"coin\"></span>",action:"buy"}),buy:()=>{SAVE.helpers.spare++}},
+  {name:"Whistle ×1",cost:10,draw:c=>drawShopWhistle(c),sub:()=>"Wakes every sleepy troupe · you have "+SAVE.helpers.whistle,state:()=>({label:"10 <span class=\"coin\"></span>",action:"buy"}),buy:()=>{SAVE.helpers.whistle++}},
+  {name:"Hint ×1",cost:8,draw:c=>drawShopHint(c),sub:()=>"Shows the next troupe to send · you have "+SAVE.helpers.hint,state:()=>({label:"8 <span class=\"coin\"></span>",action:"buy"}),buy:()=>{SAVE.helpers.hint++}}]);
+ build("shopPandas",PANDAS.map(pd=>({name:pd.name,cost:pd.cost,draw:c=>drawPanda(c,38,33,1.15,0,true,"#E5432D",SAVE.shape,pd.id,true),sub:()=>SAVE.panda===pd.id?"In use now":(SAVE.ownedPandas.includes(pd.id)?"Owned":"Not owned yet"),state:()=>{if(SAVE.panda===pd.id)return{label:"In use ✓",disabled:true,active:true};if(SAVE.ownedPandas.includes(pd.id))return{label:"Equip",action:"equip"};return{label:pd.cost+" <span class=\"coin\"></span>",action:"buy"}},buy:()=>{SAVE.ownedPandas.push(pd.id);SAVE.panda=pd.id},equip:()=>{SAVE.panda=pd.id}})));
+ build("shopShapes",SHAPES.map(sh=>({name:sh.name,cost:sh.cost,draw:c=>drawLantern(c,38,33,17,"red",false,sh.id,true),sub:()=>SAVE.shape===sh.id?"In use now":(SAVE.ownedShapes.includes(sh.id)?"Owned":"Not owned yet"),state:()=>{if(SAVE.shape===sh.id)return{label:"In use ✓",disabled:true,active:true};if(SAVE.ownedShapes.includes(sh.id))return{label:"Equip",action:"equip"};return{label:sh.cost+" <span class=\"coin\"></span>",action:"buy"}},buy:()=>{SAVE.ownedShapes.push(sh.id);SAVE.shape=sh.id},equip:()=>{SAVE.shape=sh.id}})));
+ build("shopPatterns",PATTERNS.map(p=>({name:p.name,cost:p.cost,draw:c=>drawMat(c,38,28,null,0.58,0,false,p.id,true),sub:()=>SAVE.pattern===p.id?"In use now":(SAVE.ownedPatterns.includes(p.id)?"Owned":"Not owned yet"),state:()=>{if(SAVE.pattern===p.id)return{label:"In use ✓",disabled:true,active:true};if(SAVE.ownedPatterns.includes(p.id))return{label:"Equip",action:"equip"};return{label:p.cost+" <span class=\"coin\"></span>",action:"buy"}},buy:()=>{SAVE.ownedPatterns.push(p.id);SAVE.pattern=p.id},equip:()=>{SAVE.pattern=p.id}})))}
 function showSettings(){
  showScreen("settingsScreen");
  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.checked=v};
@@ -1228,9 +1272,15 @@ function drawFallbackHero(){
  x.fillStyle="#222";x.beginPath();x.ellipse(cx,cy+28,12,9,0,0,Math.PI*2);x.fill();
  x.fillStyle="#E5432D";x.fillRect(cx-52,cy+52,104,22);x.beginPath();x.moveTo(cx-52,cy+52);x.lineTo(cx-72,cy+63);x.lineTo(cx-52,cy+74);x.fill();x.beginPath();x.moveTo(cx+52,cy+52);x.lineTo(cx+72,cy+63);x.lineTo(cx+52,cy+74);x.fill()}}
 /* ============ INPUT ============ */
-canvas.addEventListener("pointerdown",e=>{if(!G.state)return;AudioSys.init();AudioSys.resume();const rect=canvas.getBoundingClientRect();const x=e.clientX-rect.left,y=e.clientY-rect.top;const [q,r]=pixelToHex(x,y);const t=G.state.troupes.find(tr=>cellsOf(tr).some(c=>c[0]===q&&c[1]===r));if(t){G.hovered=t.id;render()}});
-canvas.addEventListener("pointerup",e=>{if(!G.state)return;const rect=canvas.getBoundingClientRect();const x=e.clientX-rect.left,y=e.clientY-rect.top;const [q,r]=pixelToHex(x,y);const t=G.state.troupes.find(tr=>cellsOf(tr).some(c=>c[0]===q&&c[1]===r));if(t&&t.id===G.hovered)requestMove(t.id);G.hovered=null;render()});
-canvas.addEventListener("pointercancel",()=>{G.hovered=null;render()});
+/* A tap must be enough on a phone. The press is remembered, so a quick tap is
+   never lost to a pointercancel or to a finger that drifts before it lifts.
+   On touch the troupe that was pressed is what gets sent; on a mouse the
+   release still has to land on the same troupe, so a drag cannot fire one. */
+let press=null;
+canvas.addEventListener("pointerdown",e=>{if(!G.state)return;AudioSys.init();AudioSys.resume();const rect=canvas.getBoundingClientRect();const x=e.clientX-rect.left,y=e.clientY-rect.top;const [q,r]=pixelToHex(x,y);const t=G.state.troupes.find(tr=>cellsOf(tr).some(c=>c[0]===q&&c[1]===r));press={pid:e.pointerId,tid:t?t.id:null,touch:e.pointerType==="touch"};if(t){G.hovered=t.id;render()}});
+canvas.addEventListener("pointerup",e=>{if(!G.state)return;const rect=canvas.getBoundingClientRect();const x=e.clientX-rect.left,y=e.clientY-rect.top;const [q,r]=pixelToHex(x,y);const t=G.state.troupes.find(tr=>cellsOf(tr).some(c=>c[0]===q&&c[1]===r));const p=press;press=null;if(p&&p.pid===e.pointerId){let target=null;if(p.tid!=null&&(p.touch||(t&&t.id===p.tid)))target=p.tid;if(target!=null)requestMove(target)}G.hovered=null;render()});
+canvas.addEventListener("pointercancel",()=>{press=null;G.hovered=null;render()});
+canvas.addEventListener("contextmenu",e=>e.preventDefault());
 canvas.addEventListener("pointermove",e=>{if(!G.state||e.buttons)return;const rect=canvas.getBoundingClientRect();const [q,r]=pixelToHex(e.clientX-rect.left,e.clientY-rect.top);const t=G.state.troupes.find(tr=>cellsOf(tr).some(c=>c[0]===q&&c[1]===r));G.hovered=t?t.id:null;render()});
 canvas.addEventListener("keydown",e=>{if(!G.state)return;const ids=G.state.troupes.filter(t=>!t.sleepy).map(t=>t.id);if(!ids.length)return;let i=ids.indexOf(G.focusId);if(e.key==="ArrowRight"||e.key==="ArrowDown")i=(i+1)%ids.length;else if(e.key==="ArrowLeft"||e.key==="ArrowUp")i=(i-1+ids.length)%ids.length;else if(e.key==="Enter"&&i>=0){requestMove(ids[i]);return}else return;G.focusId=ids[i];render()});
 document.addEventListener("keydown",e=>{if(e.key==="u"||e.key==="U")doUndo();if(e.key==="h"||e.key==="H")useHint();if(e.key==="Escape"){hidePause();hideWin();hideStuck()}});
@@ -1284,22 +1334,22 @@ function boot(){
  on("btnUpdate",()=>{if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.controller.postMessage({type:"SKIP_WAITING"})});
  on("mapBack",()=>showScreen("titleScreen"));
  on("btnPause",showPause);
- on("btnRestart",()=>loadLevel(G.level,G.mode));
+ on("btnRestart",()=>loadLevel(G.level,G.mode,true));
  on("hUndo",doUndo);
  on("hSpare",useSpareMat);
  on("hWhistle",useWhistle);
  on("hHint",useHint);
  on("pauseResume",hidePause);
- on("pauseRestart",()=>{hidePause();loadLevel(G.level,G.mode)});
+ on("pauseRestart",()=>{hidePause();loadLevel(G.level,G.mode,true)});
  on("pauseHow",()=>{hidePause();showScreen("howScreen")});
  on("pauseQuit",()=>{hidePause();showScreen("titleScreen")});
  on("winNext",()=>{hideWin();if(G.mode==="endless")loadLevel(G.level+1,"endless");else if(G.mode==="nightly")showScreen("titleScreen");else loadLevel(Math.min(100,G.level+1),"journey")});
  on("winMap",()=>{hideWin();drawMap();showScreen("mapScreen")});
- on("winReplay",()=>{hideWin();loadLevel(G.level,G.mode)});
+ on("winReplay",()=>{hideWin();loadLevel(G.level,G.mode,true)});
  on("winQuit",()=>{hideWin();showScreen("titleScreen")});
  on("stuckUndo",()=>{hideStuck();doUndo()});
  on("stuckSpare",()=>{hideStuck();useSpareMat()});
- on("stuckRestart",()=>{hideStuck();loadLevel(G.level,G.mode)});
+ on("stuckRestart",()=>{hideStuck();loadLevel(G.level,G.mode,true)});
  on("stuckClose",hideStuck);
  on("shopBack",()=>showScreen(shopBackTo));
  on("setBack",()=>showScreen("titleScreen"));
@@ -1309,7 +1359,7 @@ function boot(){
  on("resetYes",()=>{try{localStorage.removeItem(SAVE_KEY)}catch(e){}location.reload()});
  on("resetNo",()=>$("resetDlg").classList.remove("show"));
  const bindSet=(id,key,after)=>{const el=$(id);if(el)el.onchange=e=>{SAVE.settings[key]=e.target.checked;saveSave();if(after)after()}};
- bindSet("setMusic","music");bindSet("setSound","sound");bindSet("setVibe","vibrate");bindSet("setConfirm","confirm");bindSet("setSymbols","largeSym",()=>render());bindSet("setMotion","reduced");bindSet("setCustomPanda","customPanda",()=>loadCustomPanda());
+ bindSet("setMusic","music",()=>AudioSys.applySettings());bindSet("setSound","sound",()=>AudioSys.applySettings());bindSet("setVibe","vibrate");bindSet("setConfirm","confirm");bindSet("setSymbols","largeSym",()=>render());bindSet("setMotion","reduced");bindSet("setCustomPanda","customPanda",()=>loadCustomPanda());
  refreshBadges();renderHelpers();
  if(new URLSearchParams(location.search).get("test")==="1"){const p=document.createElement("div");p.id="testResults";document.body.appendChild(p);runTests()}
 }

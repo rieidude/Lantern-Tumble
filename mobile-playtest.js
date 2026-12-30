@@ -86,7 +86,7 @@ const ok = (name, cond, info) => results.push((cond ? 'PASS ' : 'FAIL ') + name 
   await page.screenshot({ path: '/tmp/m-shop-full.png' });
 
   // ---- buy a panda by tapping ----
-  await page.evaluate(() => { SAVE.bamboo = 500; });
+  await page.evaluate(() => { SAVE.coins = 500; });
   await page.locator('#shopPandas .shopItem').nth(3).scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   await page.locator('#shopPandas .shopItem').nth(3).locator('button').tap();
@@ -161,6 +161,51 @@ const ok = (name, cond, info) => results.push((cond ? 'PASS ' : 'FAIL ') + name 
   await page.waitForTimeout(900);
   const after = await page.evaluate(() => ({ moves: G.moves, status: G.state.status }));
   ok('a touch tap still moves a troupe', after.moves === before + 1 || after.status !== 'playing', JSON.stringify(after));
+
+  // ---- a single tap must be enough: no long press, no hold ----
+  // Raw touch events let us press and release with no hold at all, and let
+  // the finger drift a few pixels before it lifts (what a real thumb does).
+  const cdp = await page.context().newCDPSession(page);
+  const raw = await page.evaluate(() => {
+    const ids = movableIds(G.state);
+    const tr = G.state.troupes.find(x => x.id === ids[0]);
+    if (!tr) return null;
+    const p = hexToPixel(tr.head[0], tr.head[1]);
+    const r = document.getElementById('game').getBoundingClientRect();
+    return { id: tr.id, x: r.left + p[0], y: r.top + p[1] };
+  });
+  if (raw) {
+    // Input is gated while an animation plays, so wait for the board to settle.
+    await page.waitForFunction(() => !G.animBusy, { timeout: 30000 });
+    const bRaw = await page.evaluate(() => ({ moves: G.moves, ids: G.state.troupes.map(x => x.id) }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: raw.x, y: raw.y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(900);
+    const aRaw = await page.evaluate(() => ({ moves: G.moves, ids: G.state.troupes.map(x => x.id) }));
+    ok('an instant tap (no hold) moves a troupe', aRaw.moves === bRaw.moves + 1, JSON.stringify(aRaw));
+
+    const raw2 = await page.evaluate(() => {
+      const ids = movableIds(G.state);
+      const tr = G.state.troupes.find(x => x.id === ids[0]);
+      if (!tr) return null;
+      const p = hexToPixel(tr.head[0], tr.head[1]);
+      const r = document.getElementById('game').getBoundingClientRect();
+      return { id: tr.id, x: r.left + p[0], y: r.top + p[1] };
+    });
+    if (raw2) {
+      await page.waitForFunction(() => !G.animBusy, { timeout: 30000 });
+      const b2 = await page.evaluate(() => ({ moves: G.moves, ids: G.state.troupes.map(x => x.id) }));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: raw2.x, y: raw2.y }] });
+      await page.waitForTimeout(40);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: raw2.x + 6, y: raw2.y + 5 }] });
+      await page.waitForTimeout(40);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(900);
+      const a2 = await page.evaluate(() => ({ moves: G.moves, ids: G.state.troupes.map(x => x.id) }));
+      ok('a tap that drifts before release still moves the pressed troupe',
+        a2.moves === b2.moves + 1 && !a2.ids.includes(raw2.id), JSON.stringify(a2));
+    }
+  }
 
   // ---- hint helper (panda in the hint icon) ----
   await page.tap('#hHint');

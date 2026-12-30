@@ -157,7 +157,8 @@ extra enable logic).
 `setConfirm`, `setSymbols`, `setMotion`.
 **HUD / other ids:** `levelTitle`, `levelHintText`, `hudLeft`, `hudNext`,
 `hudMats`, `moveCount`, `undoCount`, `spareCount`, `whistleCount`,
-`hintCount`, `bambooTop`, `bambooMap`, `bambooShop`, `bambooGame`,
+`hintCount`, `bambooTop`, `bambooGame`, `coinTop`, `coinMap`, `coinShop`,
+`coinGame`, `shopExchange`, `exchangeNote`,
 `starsGame`, `streakBadge`, `pauseInfo`, `winTitle`, `winStars`, `winText`,
 `winHero`, `tooltipBody`, `ariaLive`, `toast`, `heroImg`, `heroFallback`,
 `placeList`, `shopHelpers`, `shopShapes`, `shopPatterns`, `howCanvas`,
@@ -324,7 +325,8 @@ SAVE = {
   version: 1,
   unlocked: 1,          // highest unlocked journey level
   stars: { [level]: 0-3 },
-  bamboo: 120,          // currency
+  bamboo: 120,          // earned from levels
+  coins: 0,              // spent in the shop (10 bamboo = 1 coin)
   helpers: { spare: 3, whistle: 3, hint: 3 },
   ownedShapes: ["round"], shape: "round",
   ownedPatterns: ["plain"], pattern: "plain",
@@ -421,8 +423,22 @@ game screen is not active or the tab is hidden.
 ## 9. Input & interaction
 
 - **Pointer:** `pointerdown` records the troupe under the cursor
-  (`G.hovered`); `pointerup` on the same troupe calls `requestMove(id)`.
+  (`G.hovered`) **and remembers the press** in a module-level `press`
+  (`{pid, tid, touch}`). `pointerup` then calls `requestMove(id)`.
   `pointermove` (no button) updates the hover so the preview follows.
+- **One tap is enough on a phone.** On touch the troupe that was *pressed*
+  is the one that moves, even if the finger drifts a few pixels before it
+  lifts (a real thumb always drifts a little). On a mouse the release must
+  still land on the same troupe, so a drag cannot fire a move by accident.
+  The board sets `touch-action:none` and swallows `contextmenu`, so the
+  browser cannot steal the gesture for scrolling, zooming or a long-press
+  menu. `pointercancel` clears the press.
+- **Restart:** `loadLevel(level, mode, fresh)` takes a third argument.
+  With `fresh` the saved move list for that level is **dropped** instead of
+  replayed — otherwise Restart reloads the level and then re-plays the moves
+  you had already made, so it looks like nothing happened. Every restart
+  entry point (`btnRestart`, `pauseRestart`, `stuckRestart`, `winReplay`)
+  passes `fresh = true`; only `btnPlay` (continue) resumes.
 - **Keyboard:** arrows / `Tab` cycle `G.focusId` through the awake troupes;
   `Enter` sends the focused troupe; `u` / `Ctrl+Z` undo; `h` hint;
   `p` / `Esc` pause.
@@ -456,6 +472,15 @@ ladder), `pluck`, `pad`, `whoosh`, `boop`, `cheer`, `win`, and a background
 music loop gated by `SAVE.settings.music`; SFX gated by
 `SAVE.settings.sound`.
 
+**Two buses, one switch each.** `applySettings()` sets `musicGain.gain`
+and `sfxGain.gain` from the settings, and the settings checkboxes call it
+through `bindSet`, so flipping a switch mutes the note that is *already
+playing* — not just the next one. `tone()` also returns early when
+`SAVE.settings.sound` is off, which matters because `playEvent` calls
+`AudioSys.tone()` directly for the land / reveal / gateOpen / sleepy
+events — those bypass `chime()` and would otherwise keep making noise
+after the player switched sound effects off.
+
 ---
 
 ## 11. Modes, helpers, shop, settings
@@ -476,8 +501,14 @@ music loop gated by `SAVE.settings.music`; SFX gated by
     `solutionHint()` (exact: replays `G.solution` and compares the state), then
     the worker solver, then falls back to "any movable troupe". A hint costs one
     helper and one star; it is refunded only when no hint is possible.
-- **Shop** (`showShop`): helpers ×1 for bamboo (spare 40, whistle 50, hint
-  40), plus `SHAPES` and `PATTERNS` cosmetics.
+- **Shop** (`showShop`): helpers ×1 for coins (spare 8, whistle 10, hint
+  8), plus `SHAPES`, `PATTERNS` and `PANDAS` cosmetics.
+  - **Two currencies.** Levels pay **bamboo**; the shop takes **coins**. The
+    shop's Exchange panel converts at **10 bamboo = 1 coin** (buttons for
+    1, 10 and "All"; "All" keeps the remainder under 10 bamboo). Prices are
+    set so the whole catalogue costs ~460 coins while one 100-level
+    playthrough earns only ~265 — you cannot buy everything on the way
+    through, so the shop is a long-term goal.
   - **Every row carries a drawn preview** (`canvas.shopIcon`, 76×58 CSS px at
     device resolution): the helpers get bespoke icons (a mat with a gold **+**,
     a whistle with sound arcs, a panda with a gold pointing arrow), lantern
@@ -485,9 +516,11 @@ music loop gated by `SAVE.settings.music`; SFX gated by
     `drawMat` — so the preview is the artwork you actually get.
   - A row shows a name, a sub-line ("In use now" / "Owned" / "Not owned yet")
     and a button: **In use ✓** (disabled), **Equip** (already owned, free —
-    owned items can be re-selected), or the price in 🎋.
-  - Buying owns **and** equips the item. The shop remembers the screen it was
-    opened from (`shopBackTo`) and Back returns there.
+    owned items can be re-selected), or the price in coins (a CSS-drawn
+    `.coin` disc, not an emoji, so it renders the same everywhere).
+  - Buying owns **and** equips the item, and **spends coins, not bamboo**.
+    The shop remembers the screen it was opened from (`shopBackTo`) and Back
+    returns there.
 - **Panda designs** (`PANDAS`, drawn by `drawPandaAccessory`): five pandas —
   classic, bamboo hat, bow, star badge and lantern charm. They are sold in the
   shop's **Pandas** panel, previewed with the real panda drawing, and
@@ -534,10 +567,13 @@ replay, `askHint`).
 
 ### End-to-end browser test — `playwright-e2e.js`
 
-Headless Chromium script (17 checks): plays level 1 to a win by tapping
+Headless Chromium script (33 checks): plays level 1 to a win by tapping
 troupes, checks undo, the win dialog, map/shop/settings/how-to, the shop
 previews and buying, the hint and spare-mat helpers, the pause dialog, and
-asserts **zero page errors**. Run it with
+asserts **zero page errors**. It also covers the four fixes in §13a: no
+audio nodes when every sound option is off, Restart clearing the board and
+the saved moves, the bamboo→coin exchange, and the shop being paid in
+coins. Run it with
 `npm i playwright && npx playwright install chromium`, then:
 
 ```bash
@@ -587,8 +623,10 @@ team colour still painted on top, that a touch tap still moves a troupe, that
 the hint still highlights one, and that both landscape phone and small phone
 fit. Screenshots land in `/tmp/m-*.png`.
 
-Last run: **17/17 PASS, no page errors** on the iPhone profile and the
-360×640 phone.
+Last run: **19/19 PASS, no page errors** on the iPhone profile and the
+360×640 phone. Two of the checks are new: an instantaneous tap with no
+hold at all, and a tap whose finger drifts a few pixels before it lifts —
+both must move the troupe that was pressed.
 
 ---
 
@@ -675,6 +713,33 @@ These were all live bugs, not cosmetic:
 20. **The shop buttons were 38 px tall,** under the 44 px touch guideline,
     so buying an item on a phone was fiddly. They are now 44 px.
 
+## 13a. Bugs found and fixed in the coin / input pass
+
+These four were live bugs reported from play:
+
+21. **Sound kept playing with every sound option unchecked.** `chime`,
+    `whoosh`, `boop`, `cheer` and `win` each checked `SAVE.settings.sound`,
+    but `playEvent` calls `AudioSys.tone()` **directly** for the land,
+    reveal, gateOpen, sleepy and stuck events — so every move still made
+    a thud. `tone()` now returns early when sound effects are off, and
+    `applySettings()` mutes the music and SFX buses the moment a switch is
+    flipped (including the note that is already playing).
+22. **Restart did nothing.** `loadLevel` replayed `SAVE.current.moves` for
+    the level being loaded, so Restart restored the exact position you
+    were already in — the board came back unchanged. `loadLevel` now takes
+    a `fresh` flag; the restart entry points drop the saved moves instead
+    of replaying them.
+23. **Mobile needed a long press.** `pointerup` only fired the move if
+    `G.hovered` still matched, and a mobile tap can lose that to a
+    `pointercancel` or to the finger drifting off the hex. The press is now
+    remembered, and on touch the troupe that was pressed is the one that
+    moves. The board also takes `touch-action:none` and swallows the
+    long-press context menu.
+24. **The shop had only one currency.** Bamboo is now the level reward
+    and coins are what the shop takes, converted at 10 bamboo = 1 coin in
+    the shop's Exchange panel. Shop prices were re-set so the whole
+    catalogue costs far more than one playthrough earns.
+
 ---
 
 ## 14. Known quirks and tech debt
@@ -759,9 +824,9 @@ level must still end in a win or it is discarded.
 ## 16. Release checklist
 
 - [x] `?test=1` — all 8 self-tests pass (~9 s).
-- [x] `playwright-e2e.js` — all 17 checks pass with no page errors.
+- [x] `playwright-e2e.js` — all 33 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.
-- [x] `mobile-playtest.js` — 17/17 checks pass on the iPhone and small-phone profiles.
+- [x] `mobile-playtest.js` — 19/19 checks pass on the iPhone and small-phone profiles.
 - [x] Shop previews — every item renders (asserted by the e2e).
 - [x] Generate PNG icons with `make-icons.html` — the PNGs are beside
       `index.html` and the manifest points at real files.

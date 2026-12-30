@@ -103,15 +103,15 @@ const ok = (name, cond) => {
   }));
   ok('the shop sells five panda designs, each drawn', pandaRows.length === 5 && pandaRows.every(r => r.painted > 20));
   const shopBuy = await page.evaluate(() => {
-    SAVE.bamboo = 500;
+    SAVE.coins = 500;
     const before = SAVE.shape;
     const btn = document.querySelectorAll('#shopShapes .shopItem')[2].querySelector('button');
     btn.click();
-    return { before, after: SAVE.shape, owned: SAVE.ownedShapes.length, bamboo: SAVE.bamboo };
+    return { before, after: SAVE.shape, owned: SAVE.ownedShapes.length, coins: SAVE.coins };
   });
-  ok('buying a lantern shape owns and equips it', shopBuy.after !== shopBuy.before && shopBuy.owned >= 2 && shopBuy.bamboo < 500);
+  ok('buying a lantern shape owns and equips it', shopBuy.after !== shopBuy.before && shopBuy.owned >= 2 && shopBuy.coins < 500);
   const pandaBuy = await page.evaluate(() => {
-    SAVE.bamboo = 500;
+    SAVE.coins = 500;
     const before = SAVE.panda;
     document.querySelectorAll('#shopPandas .shopItem')[1].querySelector('button').click();
     return { before, after: SAVE.panda, owned: SAVE.ownedPandas.length };
@@ -144,6 +144,97 @@ const ok = (name, cond) => {
   await page.click('#btnPause'); await page.waitForTimeout(400);
   ok('the pause dialog opens', await page.evaluate(() => document.getElementById('pauseDlg').classList.contains('show')));
   await page.click('#pauseResume'); await page.waitForTimeout(300);
+
+  // --- audio: with every sound option off, nothing is played ---
+  const audio = await page.evaluate(async () => {
+    const AC = window.AudioContext;
+    let created = 0;
+    const osc = AC.prototype.createOscillator, buf = AC.prototype.createBufferSource;
+    AC.prototype.createOscillator = function () { created++; return osc.call(this); };
+    AC.prototype.createBufferSource = function () { created++; return buf.call(this); };
+    const run = async (music, sound) => {
+      SAVE.settings.music = music; SAVE.settings.sound = sound; AudioSys.applySettings();
+      const before = created;
+      const t = G.state.troupes.find(x => !x.sleepy);
+      const r = applyMove(G.state, t.id);
+      for (const ev of r.events) playEvent(ev, () => {});
+      await new Promise(res => setTimeout(res, 120));
+      return created - before;
+    };
+    const on = await run(true, true);
+    const off = await run(false, false);
+    return { on, off, music: AudioSys.musicGain.gain.value, sfx: AudioSys.sfxGain.gain.value };
+  });
+  ok('sound and music play when the switches are on', audio.on > 0, 'nodes=' + audio.on);
+  ok('nothing is played when every sound option is unchecked', audio.off === 0, 'nodes=' + audio.off);
+  ok('the music bus is muted when music is off', audio.music === 0, 'gain=' + audio.music);
+  ok('the sound bus is muted when sound effects are off', audio.sfx === 0, 'gain=' + audio.sfx);
+
+  // --- restart really starts the level over ---
+  await page.evaluate(() => { SAVE.settings.music = true; SAVE.settings.sound = true; AudioSys.applySettings(); });
+  const startFresh = async () => {
+    await page.evaluate(() => { G.undoStack = []; G.history = []; G.moves = 0; });
+    await page.waitForFunction(() => !G.animBusy, { timeout: 30000 });
+  };
+  await startFresh();
+  const rest = await page.evaluate(() => ({ troupes: G.state.troupes.length }));
+  await tapTroupe(await page.evaluate(() => G.state.troupes[0].id));
+  await idle();
+  ok('a move happened before the restart', await page.evaluate(() => G.moves === 1));
+  await page.click('#btnRestart'); await page.waitForTimeout(1500); await idle();
+  const restarted = await page.evaluate(() => ({
+    moves: G.moves, history: G.history.length, troupes: G.state.troupes.length,
+    saved: (SAVE.current && SAVE.current.moves || []).length
+  }));
+  ok('Restart clears the move count', restarted.moves === 0, JSON.stringify(restarted));
+  ok('Restart puts every troupe back on the meadow', restarted.troupes === rest.troupes, JSON.stringify(restarted));
+  ok('Restart clears the saved moves for the level', restarted.saved === 0, JSON.stringify(restarted));
+
+  // --- coins: the shop is paid in coins, bought with bamboo ---
+  await page.evaluate(() => showScreen('titleScreen'));
+  await page.click('#btnShop'); await page.waitForTimeout(500);
+  ok('the shop has a bamboo-to-coin exchange panel', await page.evaluate(() =>
+    !!document.getElementById('shopExchange') && document.querySelectorAll('#shopExchange button').length === 3));
+  const swap = await page.evaluate(() => {
+    SAVE.bamboo = 100; SAVE.coins = 0; saveSave(); showShop();
+    document.querySelectorAll('#shopExchange button')[1].click();
+    return { bamboo: SAVE.bamboo, coins: SAVE.coins };
+  });
+  ok('100 bamboo exchange for 10 coins', swap.bamboo === 0 && swap.coins === 10, JSON.stringify(swap));
+  const swapAll = await page.evaluate(() => {
+    SAVE.bamboo = 155; SAVE.coins = 0; saveSave(); showShop();
+    document.querySelectorAll('#shopExchange button')[2].click();
+    return { bamboo: SAVE.bamboo, coins: SAVE.coins };
+  });
+  ok('"All" exchanges the whole balance and keeps the remainder', swapAll.bamboo === 5 && swapAll.coins === 15, JSON.stringify(swapAll));
+  const coinBuy = await page.evaluate(() => {
+    SAVE.coins = 100; SAVE.bamboo = 500; saveSave(); showShop();
+    const row = [...document.querySelectorAll('#shopShapes .shopItem')]
+      .find(r => r.querySelector('.shopSub').textContent === 'Not owned yet');
+    const cost = parseInt(row.querySelector('button').textContent, 10);
+    row.querySelector('button').click();
+    return { cost, bamboo: SAVE.bamboo, coins: SAVE.coins };
+  });
+  ok('a shop item is bought with coins, not bamboo', coinBuy.coins === 100 - coinBuy.cost && coinBuy.bamboo === 500, JSON.stringify(coinBuy));
+  const broke = await page.evaluate(() => {
+    SAVE.coins = 1; saveSave(); showShop();
+    const row = [...document.querySelectorAll('#shopPandas .shopItem')]
+      .find(r => r.querySelector('.shopSub').textContent === 'Not owned yet');
+    row.querySelector('button').click();
+    return { coins: SAVE.coins, toast: document.getElementById('toast').textContent };
+  });
+  ok('buying without enough coins is refused', broke.coins === 1 && /coins/i.test(broke.toast), JSON.stringify(broke));
+  const econ = await page.evaluate(() => {
+    const catalogue = [8, 10, 8]
+      .concat(PANDAS.filter(p => p.cost > 0).map(p => p.cost))
+      .concat(SHAPES.filter(s => s.cost > 0).map(s => s.cost))
+      .concat(PATTERNS.filter(p => p.cost > 0).map(p => p.cost))
+      .reduce((a, b) => a + b, 0);
+    const journeyCoins = Math.floor((90 * 25 + 10 * 40) / 10);
+    return { catalogue, journeyCoins };
+  });
+  ok('the whole shop costs more than one playthrough earns', econ.catalogue > econ.journeyCoins,
+    'catalogue=' + econ.catalogue + ' coins vs journey=' + econ.journeyCoins + ' coins');
 
   await ctx.close();
   await browser.close();
