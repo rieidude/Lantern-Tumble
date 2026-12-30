@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lantern Tumble — icon maker</title>
+<style>
+:root{--bg:#141B3C;--paper:#FBF1DC;--ink:#3A2A20;--gold:#E0AE45}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--paper);padding:18px;max-width:780px;margin:auto;line-height:1.45}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:16px;margin:0 0 10px;color:var(--gold)}
+p{margin:6px 0 12px;font-size:14px;opacity:.85}
+code{background:#0e1633;padding:1px 6px;border-radius:6px;font-size:13px}
+.card{background:#1d2650;border:2px solid #3A2A2055;border-radius:16px;padding:14px;margin:14px 0}
+.drop{border:2px dashed #8FA0D8;border-radius:12px;padding:22px;text-align:center;cursor:pointer;background:#18224a}
+.drop.over{background:#22305e;border-color:var(--gold)}
+.hint{font-size:12px;opacity:.7}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.prev{width:96px;height:96px;object-fit:contain;border-radius:14px;background:#0e1633;border:2px solid #3A2A2044;display:block}
+.grid{display:flex;gap:12px;flex-wrap:wrap}
+.icard{background:#18224a;border:2px solid #3A2A2044;border-radius:14px;padding:10px;width:152px;text-align:center}
+.icard canvas{width:84px;height:84px;border-radius:12px;background:#0e1633;border:2px solid #3A2A2044}
+.icard .nm{font-size:12px;margin:6px 0 2px;word-break:break-all;opacity:.9}
+.icard .lb{font-size:11px;opacity:.6;margin-bottom:4px}
+button{width:100%;padding:10px;margin:4px 0 0;font-size:14px;font-weight:700;border-radius:10px;border:2px solid var(--ink);background:var(--gold);color:var(--ink);cursor:pointer}
+button.ghost{background:#26315e;color:var(--paper);border-color:#3A2A2066}
+button:disabled{opacity:.45;cursor:not-allowed}
+#msg{font-size:13px;min-height:18px;margin-top:8px;color:var(--gold)}
+#msg.err{color:#ff9c8a}
+select{background:#18224a;color:var(--paper);border:2px solid #3A2A2066;border-radius:10px;padding:8px;font-size:14px}
+label.file{display:inline-block;margin-top:8px;background:var(--gold);color:var(--ink);padding:8px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+input[type=file]{display:none}
+iframe{position:absolute;left:-9999px;top:0;width:320px;height:480px;border:0}
+</style>
+</head>
+<body>
+<h1>Lantern Tumble — icon maker</h1>
+<p>Makes the app icons and the panda artwork. Everything is drawn in your browser; nothing is uploaded. Keep this page <b>next to index.html</b> and serve the folder over http (<code>python3 -m http.server</code>) — the panda designs are read from the game itself.</p>
+
+<section class="card">
+  <h2>1 · Artwork</h2>
+  <div id="drop" class="drop">Drop an image here, or<br><span class="hint">choose a file below</span></div>
+  <label class="file" for="file">Choose an image…</label>
+  <input type="file" id="file" accept="image/*">
+  <div class="row">
+    <img id="srcPrev" class="prev" alt="artwork preview">
+    <div>
+      <div id="srcName">Looking for hero.png…</div>
+      <div class="hint" id="srcHint">hero.png next to this page is used automatically.</div>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>2 · App icons</h2>
+  <div id="icons" class="grid"></div>
+  <div class="row"><button class="ghost" id="dlAll" style="width:auto">Download all icons</button></div>
+  <div id="msg"></div>
+</section>
+
+<section class="card">
+  <h2>3 · Panda designs</h2>
+  <p>The game draws its pandas itself and sells five designs in the shop. Export the one you like as a cut-out, save it next to <b>index.html</b> as <b>panda.png</b>, then switch on <b>Settings → Custom panda artwork</b> in the game and the board draws that panda everywhere.</p>
+  <div class="row">
+    <select id="variant"></select>
+    <button class="ghost" id="usePanda" style="width:auto">Use as app icon</button>
+    <button class="ghost" id="dlPanda" style="width:auto">Download panda.png</button>
+  </div>
+  <div class="row"><img id="pandaPrev" class="prev" alt="panda preview"><div id="pandaMsg" class="hint">Loading the game…</div></div>
+</section>
+
+<iframe id="gameFrame" src="./index.html" title="Lantern Tumble"></iframe>
+
+<script>
+const BG="#141B3C";
+const $=id=>document.getElementById(id);
+let srcImg=null,srcLabel="";
+let pandaVariant=null;
+const TARGETS=[
+ {file:"icon-192.png",size:192,maskable:false,label:"home screen"},
+ {file:"icon-512.png",size:512,maskable:false,label:"splash + store"},
+ {file:"icon-maskable-512.png",size:512,maskable:true,label:"maskable"},
+ {file:"apple-touch-icon.png",size:180,maskable:false,label:"iOS home"},
+ {file:"favicon-32.png",size:32,maskable:false,label:"browser tab"}
+];
+function say(t,err){const m=$("msg");m.textContent=t||"";m.className=err?"err":""}
+
+/* ---- source artwork ---- */
+function setSource(img,label){srcImg=img;srcLabel=label;$("srcPrev").src=img.src;$("srcName").textContent=label;renderIcons()}
+function useFile(f){
+ const im=new Image();
+ im.onload=()=>{setSource(im,f.name);say("Using "+f.name+" for the icons.")};
+ im.onerror=()=>say("That file could not be read as an image.",true);
+ im.src=URL.createObjectURL(f);
+}
+const fileEl=$("file");
+fileEl.onchange=()=>{const f=fileEl.files&&fileEl.files[0];if(f)useFile(f)};
+const drop=$("drop");
+drop.onclick=()=>fileEl.click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add("over")};
+drop.ondragleave=()=>drop.classList.remove("over");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over");const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f)useFile(f)};
+
+/* ---- icons ---- */
+function iconCanvas(t){
+ const c=document.createElement("canvas");c.width=c.height=t.size;const x=c.getContext("2d");
+ x.fillStyle=BG;x.fillRect(0,0,t.size,t.size);
+ if(srcImg){
+  const w=srcImg.naturalWidth||srcImg.width,h=srcImg.naturalHeight||srcImg.height;
+  if(w&&h){const safe=t.maskable?t.size*0.78:t.size*0.9;const s=Math.min(safe/w,safe/h);const dw=w*s,dh=h*s;x.drawImage(srcImg,(t.size-dw)/2,(t.size-dh)/2,dw,dh)}
+ }
+ return c;
+}
+function renderIcons(){
+ const box=$("icons");box.innerHTML="";
+ TARGETS.forEach(t=>{
+  const card=document.createElement("div");card.className="icard";
+  const cv=iconCanvas(t);
+  const nm=document.createElement("div");nm.className="nm";nm.textContent=t.file;
+  const lb=document.createElement("div");lb.className="lb";lb.textContent=t.label+" · "+t.size+"px";
+  const b=document.createElement("button");b.textContent="Download";
+  b.onclick=()=>download(iconCanvas(t),t.file);
+  card.appendChild(cv);card.appendChild(nm);card.appendChild(lb);card.appendChild(b);
+  box.appendChild(card);
+ });
+}
+function download(canvas,name){
+ try{
+  canvas.toBlob(b=>{
+   if(!b){say("Could not encode "+name,true);return}
+   const url=URL.createObjectURL(b);
+   const a=document.createElement("a");a.href=url;a.download=name;
+   document.body.appendChild(a);a.click();
+   setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},2000);
+   say("Saved "+name);
+  },"image/png");
+ }catch(e){say("Download failed: "+e.message,true)}
+}
+$("dlAll").onclick=()=>TARGETS.forEach((t,i)=>setTimeout(()=>download(iconCanvas(t),t.file),i*350));
+
+/* ---- panda designs (rendered by the game itself) ---- */
+const frame=$("gameFrame");
+function gameWin(){try{return frame.contentWindow}catch(e){return null}}
+function pandaURL(variant,size,transparent){
+ const w=gameWin();
+ if(!w||typeof w.pandaPortrait!=="function")return null;
+ try{return w.pandaPortrait(variant,size,transparent)}catch(e){return null}
+}
+function renderPanda(){
+ const url=pandaURL(pandaVariant,256,false);
+ if(!url){$("pandaMsg").textContent="Waiting for the game to load…";return}
+ $("pandaPrev").src=url;
+ const opt=$("variant").selectedOptions[0];
+ $("pandaMsg").textContent="Drawing: "+(opt?opt.textContent:pandaVariant);
+}
+function loadVariants(){
+ const w=gameWin();
+ const list=w&&typeof w.pandaVariants==="function"?w.pandaVariants():null;
+ if(!list||!list.length){$("pandaMsg").textContent="index.html did not load — the panda designs need the game next to this page (served over http).";return}
+ const sel=$("variant");sel.innerHTML="";
+ list.forEach(v=>{const o=document.createElement("option");o.value=v.id;o.textContent=v.name+(v.cost?" ("+v.cost+" bamboo)":"");sel.appendChild(o)});
+ if(!pandaVariant||!list.some(v=>v.id===pandaVariant))pandaVariant=list[0].id;
+ sel.value=pandaVariant;
+ sel.onchange=()=>{pandaVariant=sel.value;renderPanda()};
+ renderPanda();
+}
+let tries=0;
+function waitForGame(){
+ const w=gameWin();
+ if(w&&typeof w.pandaVariants==="function"){loadVariants();return}
+ if(tries++<30)setTimeout(waitForGame,250);
+ else $("pandaMsg").textContent="index.html did not load — the panda designs need the game next to this page (served over http).";
+}
+frame.addEventListener("load",waitForGame);
+$("dlPanda").onclick=()=>{
+ const url=pandaURL(pandaVariant,512,true);
+ if(!url){say("The game has not loaded yet — serve this page over http.",true);return}
+ const a=document.createElement("a");a.href=url;a.download="panda-"+pandaVariant+".png";
+ document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),2000);
+ say("Saved panda-"+pandaVariant+".png — rename it to panda.png, put it next to index.html, then switch on Custom panda artwork in the game's settings.");
+};
+$("usePanda").onclick=()=>{
+ const url=pandaURL(pandaVariant,512,false);
+ if(!url){say("The game has not loaded yet — serve this page over http.",true);return}
+ const im=new Image();
+ im.onload=()=>{setSource(im,"Panda design: "+pandaVariant);say("The icons now use the "+pandaVariant+" panda.")};
+ im.src=url;
+};
+
+/* ---- auto-load hero.png ---- */
+(function(){
+ const im=new Image();
+ im.onload=()=>{setSource(im,"hero.png");say("hero.png loaded — the icons below use it.")};
+ im.onerror=()=>say("hero.png was not found next to this page. Choose an image, or use a panda design below.",true);
+ im.src="hero.png";
+})();
+renderIcons();
+</script>
+</body>
+</html>
