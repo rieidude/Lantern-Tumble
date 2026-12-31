@@ -1,9 +1,15 @@
 /* Lantern Tumble service worker: versioned cache, tolerant of missing optional files. */
-const VERSION="lantern-tumble-v8";
+const VERSION="lantern-tumble-v9";
 const CORE=["./","./index.html","./manifest.webmanifest","./icon.svg","./make-icons.html","./README.md","./hero.png","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png","./favicon-32.png"];
 self.addEventListener("install",e=>{
   e.waitUntil(caches.open(VERSION).then(c=>Promise.allSettled(CORE.map(u=>c.add(u).catch(()=>{})))));
   self.skipWaiting();
+});
+self.addEventListener("message",e=>{
+  /* The page asks a waiting worker to take over ("Update ready - tap to
+     refresh"). Without this listener the message was dropped on the floor
+     and the button did nothing at all. */
+  if(e.data&&e.data.type==="SKIP_WAITING")self.skipWaiting();
 });
 self.addEventListener("activate",e=>{
   e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));

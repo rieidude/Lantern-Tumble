@@ -83,7 +83,7 @@ panda artwork** and the game draws that panda everywhere.
 | `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
 | `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v8`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned cache (`lantern-tumble-v9`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
@@ -623,6 +623,20 @@ than passed into the shop, that the `sessionStorage` mirror restores the
 purchase when `localStorage` is blocked, and that clearing the save resets
 the balance. Last run: **3/3 PASS, no page errors**.
 
+### Service worker update test — `sw-update-test.js`
+
+```bash
+node sw-update-test.js
+```
+
+Checks the home page's **"Update ready - tap to refresh"** button. It copies
+the game into a temporary directory, serves that copy on port 8131 (the
+project files and the real service worker registration are never touched),
+installs the worker, deploys a new build, and then checks that the button
+appears, that tapping it **refreshes the page**, that the new build is live
+afterwards and that the new worker has replaced the old one. Last run:
+**7/7 PASS, no page errors**.
+
 ### Difficulty playtest — `playtest.js`
 
 The other Playwright script measures how the levels actually play. It drives
@@ -796,6 +810,31 @@ These four were live bugs reported from play:
 
 ---
 
+## 13c. Bugs found and fixed in the update-button pass
+
+26. **The "Update ready - tap to refresh" button did nothing.** Three
+    separate faults, all on the same path:
+    - The button posted `{type:"SKIP_WAITING"}` to the active worker, but
+      `sw.js` had **no `message` listener** — the message was dropped.
+    - Even a handled message would not have helped: nothing ever reloaded
+      the page, and the reload is what actually swaps the old code out. The
+      page now reloads on `controllerchange` (and as a fallback on a timer).
+    - The button often never appeared at all. The old detection waited for
+      the worker to report `"installed"`, a state that can slip past before
+      the page gets to look at it, and the browser re-used the **cached**
+      `sw.js` instead of fetching the new one, so the update was never
+      found.
+
+    The button now works like this: `showUpdate()` is called when a
+    *different* worker takes over (`controllerchange`) or when one is
+    waiting to take over (`"installed"` / `reg.waiting`); the tap sends
+    `SKIP_WAITING` (handled by `sw.js` now) and then refreshes the page;
+    and `registration.update()` — which bypasses the HTTP cache — is called
+    on load and whenever the app comes back to the foreground, so a changed
+    `sw.js` is always noticed.
+
+---
+
 ## 14. Known quirks and tech debt
 
 1. **New engine functions must be added to the worker's `fns` array** in
@@ -813,7 +852,7 @@ These four were live bugs reported from play:
    "continue".
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v8`.
+   `lantern-tumble-v9`.
 7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
@@ -880,6 +919,7 @@ level must still end in a win or it is discarded.
 - [x] `?test=1` — all 11 self-tests pass (~9 s).
 - [x] `playwright-e2e.js` — all 42 checks pass with no page errors.
 - [x] `persist-test.js` — 3/3 checks pass with no page errors.
+- [x] `sw-update-test.js` — 7/7 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.
 - [x] `mobile-playtest.js` — 19/19 checks pass on the iPhone and small-phone profiles.
 - [x] Shop previews — every item renders (asserted by the e2e).

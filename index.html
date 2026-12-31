@@ -1361,7 +1361,37 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredIns
 function installApp(){if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.then(()=>{deferredInstall=null})}}
 function isInstalled(){return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}
 if(!isInstalled()){const el=document.getElementById("iosHint");if(el)el.style.display=""}
-if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("./sw.js").then(reg=>{reg.addEventListener("updatefound",()=>{const nw=reg.installing;if(nw)nw.onstatechange=()=>{if(nw.state==="installed"&&navigator.serviceWorker.controller){const b=document.getElementById("btnUpdate");if(b)b.style.display=""}}})}).catch(()=>{})})}
+/* --- "Update ready - tap to refresh" -------------------------------------
+   A new service worker means the page is running stale code. The button has
+   to do two things: get the new worker in charge (a worker that is still
+   "waiting" needs the SKIP_WAITING message) and reload the page, because
+   the reload is what actually swaps the old code out. */
+let SWREG=null,SWFIRST=null,updateWanted=false,reloading=false;
+const showUpdate=()=>{const b=document.getElementById("btnUpdate");if(b)b.style.display=""};
+const reloadNow=()=>{if(reloading)return;reloading=true;location.reload()};
+if("serviceWorker" in navigator){
+ const swc=navigator.serviceWorker;
+ SWFIRST=swc.controller;   /* the worker serving this page (null on a first visit) */
+ swc.addEventListener("controllerchange",()=>{
+  const c=swc.controller;
+  if(updateWanted){reloadNow();return}
+  if(!SWFIRST){SWFIRST=c;return}      /* the very first worker claimed the page */
+  if(c&&c!==SWFIRST)showUpdate();     /* a new worker took over: the page is stale */
+ });
+ window.addEventListener("load",()=>{swc.register("./sw.js").then(reg=>{
+  SWREG=reg;
+  /* A worker that is waiting to take over means an update is ready. */
+  const watch=(nw)=>{if(!nw)return;const check=()=>{if(nw.state==="installed"&&swc.controller)showUpdate()};nw.onstatechange=()=>check();check()};
+  reg.addEventListener("updatefound",()=>watch(reg.installing));
+  watch(reg.installing);                          /* the update may already be under way */
+  if(reg.waiting&&swc.controller)showUpdate();    /* or already waiting to take over */
+  /* update() bypasses the HTTP cache, so a changed sw.js is noticed even
+     when the browser would otherwise re-use the cached script. */
+  const checkForUpdate=()=>reg.update().catch(()=>{});
+  checkForUpdate();
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkForUpdate()});
+ }).catch(()=>{})});
+}
 /* ============ SELF-TESTS ============ */
 function runTests(){
  const results=[];const ok=(name,cond)=>results.push([name,!!cond]);
@@ -1441,7 +1471,20 @@ function boot(){
  on("btnHow",()=>showScreen("howScreen"));
  on("btnSettings",showSettings);
  on("btnInstall",installApp);
- on("btnUpdate",()=>{if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.controller.postMessage({type:"SKIP_WAITING"})});
+ on("btnUpdate",()=>{
+  const swc=navigator.serviceWorker;if(!swc)return;
+  updateWanted=true;
+  /* A worker that is still waiting has to be told to take over; an already
+     active one ignores the message, and the reload does the rest. */
+  const waiting=SWREG&&SWREG.waiting;
+  if(waiting)waiting.postMessage({type:"SKIP_WAITING"});
+  else if(swc.controller)swc.controller.postMessage({type:"SKIP_WAITING"});
+  /* If the new worker already took over, the refresh can happen now. */
+  if(SWFIRST&&swc.controller&&swc.controller!==SWFIRST){reloadNow();return}
+  /* Otherwise wait for it to take over - the controllerchange listener does
+     the refresh. The timeout is only a fallback. */
+  setTimeout(reloadNow,900);
+ });
  on("mapBack",()=>showScreen("titleScreen"));
  on("btnPause",showPause);
  on("btnRestart",()=>loadLevel(G.level,G.mode,true));
