@@ -538,10 +538,66 @@ function botWinRateN(gen,n){let wins=0;for(let i=0;i<n;i++){const rng=mulberry32
 function botScore(gen,n){let wins=0,bl=0;for(let i=0;i<n;i++){const rng=mulberry32((i*104729+7)>>>0);const r=playBot(gen.state,rng,"front");if(r.win)wins++;bl+=r.blocked}return {win:wins/n,blocked:bl/n}}
 function botWinRate(level,gen){return botWinRateN(gen,100)}
 /* ============ STORAGE ============ */
-const SAVE_KEY="lanternTumble.save.v1";let memSave=null;
-function defaultSave(){return {version:1,unlocked:1,stars:{},bamboo:120,coins:0,helpers:{spare:3,whistle:3,hint:3},ownedShapes:["round"],ownedPatterns:["plain"],ownedPandas:["classic"],shape:"round",pattern:"plain",panda:"classic",settings:{music:true,sound:true,vibrate:true,confirm:false,largeSym:false,reduced:false,customPanda:false},streak:0,lastNightly:"",seenTips:{},current:{mode:"journey",level:1,moves:[]},endlessBest:0}}
-function loadSave(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return defaultSave();const s=JSON.parse(raw);if(!s||typeof s!=="object"||s.version!==1)return defaultSave();const d=defaultSave();return Object.assign(d,s,{settings:Object.assign(d.settings,s.settings||{}),helpers:Object.assign(d.helpers,s.helpers||{}),current:Object.assign(d.current,s.current||{})})}catch(e){return defaultSave()}}
-function saveSave(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE))}catch(e){memSave=JSON.stringify(SAVE)}}
+const SAVE_KEY="lanternTumble.save.v1",SAVE_MIRROR="lanternTumble.save.v1.mirror";let memSave=null;
+function defaultSave(){return {version:1,unlocked:1,stars:{},bamboo:120,coins:0,helpers:{spare:3,whistle:3,hint:3},ownedShapes:["round"],ownedPatterns:["plain"],ownedPandas:["classic"],shape:"round",pattern:"plain",panda:"classic",settings:{music:true,sound:true,vibrate:true,confirm:false,largeSym:false,reduced:false,customPanda:false},streak:0,lastNightly:"",seenTips:{},current:{mode:"journey",level:1,moves:[]},endlessBest:0,savedAt:0}}
+/* ---- reading a save ----
+   A save can be old (written before coins existed), hand-edited or damaged,
+   so every field is validated and clamped on the way in. Without this a
+   save with "coins":"80" (a string) or "coins":null would break the shop:
+   the balance would no longer compare as a number. */
+function num(v,def,min,max){const n=Number(v);if(!isFinite(n))return def;return Math.max(min,Math.min(max,Math.floor(n)))}
+function sanitizeSave(s){
+ const d=defaultSave();
+ if(!s||typeof s!=="object")return d;
+ d.unlocked=num(s.unlocked,d.unlocked,1,100);
+ d.bamboo=num(s.bamboo,d.bamboo,0,1e9);
+ d.coins=num(s.coins,d.coins,0,1e9);
+ d.stars={};if(s.stars&&typeof s.stars==="object")for(const k in s.stars)d.stars[k]=num(s.stars[k],0,0,3);
+ d.helpers={spare:num(s.helpers&&s.helpers.spare,d.helpers.spare,0,999),
+  whistle:num(s.helpers&&s.helpers.whistle,d.helpers.whistle,0,999),
+  hint:num(s.helpers&&s.helpers.hint,d.helpers.hint,0,999)};
+ const arr=(v,def)=>Array.isArray(v)?v.filter(x=>typeof x==="string"):def;
+ d.ownedShapes=arr(s.ownedShapes,d.ownedShapes);
+ d.ownedPatterns=arr(s.ownedPatterns,d.ownedPatterns);
+ d.ownedPandas=arr(s.ownedPandas,d.ownedPandas);
+ /* An item you have selected must be one you actually own, or the game
+    would render something that was never bought. */
+ const pick=(v,owned,def)=>owned.includes(v)?v:def;
+ d.shape=pick(s.shape,d.ownedShapes,"round");
+ d.pattern=pick(s.pattern,d.ownedPatterns,"plain");
+ d.panda=pick(s.panda,d.ownedPandas,"classic");
+ const set=(s.settings&&typeof s.settings==="object")?s.settings:{};
+ for(const k in d.settings)d.settings[k]=typeof set[k]==="boolean"?set[k]:d.settings[k];
+ d.streak=num(s.streak,d.streak,0,1e6);
+ d.lastNightly=typeof s.lastNightly==="string"?s.lastNightly:"";
+ d.seenTips={};if(s.seenTips&&typeof s.seenTips==="object")for(const k in s.seenTips)if(s.seenTips[k])d.seenTips[k]=true;
+ const cur=s.current&&typeof s.current==="object"?s.current:{};
+ d.current={mode:(cur.mode==="nightly"||cur.mode==="endless")?cur.mode:"journey",
+  level:num(cur.level,1,1,1000),
+  moves:Array.isArray(cur.moves)?cur.moves.filter(x=>typeof x==="number"):[]};
+ d.endlessBest=num(s.endlessBest,d.endlessBest,0,1e6);
+ d.savedAt=num(s.savedAt,d.savedAt,0,1e15);
+ return d;
+}
+/* Read both stores and keep whichever is newer, so a stale localStorage
+   value can never undo a purchase that the mirror already recorded. */
+function loadSave(){
+ let best=null;
+ const consider=raw=>{if(!raw)return;try{const s=JSON.parse(raw);if(!s||typeof s!=="object")return;const d=sanitizeSave(s);if(!best||d.savedAt>best.savedAt)best=d}catch(e){}};
+ try{consider(localStorage.getItem(SAVE_KEY))}catch(e){}
+ try{consider(sessionStorage.getItem(SAVE_MIRROR))}catch(e){}
+ consider(memSave);
+ return best||defaultSave();
+}
+function saveSave(){
+ SAVE.savedAt=Date.now();
+ const json=JSON.stringify(SAVE);
+ memSave=json;
+ try{localStorage.setItem(SAVE_KEY,json)}catch(e){}
+ /* Always keep the mirror in step, so the balance survives a reload even
+    if localStorage is unavailable when the purchase happens. */
+ try{sessionStorage.setItem(SAVE_MIRROR,json)}catch(e){}
+}
 let SAVE=loadSave();
 function announce(msg){const el=document.getElementById("ariaLive");if(el){el.textContent="";setTimeout(()=>el.textContent=msg,30)}}
 let toastTimer=null;function toast(msg){const el=document.getElementById("toast");if(!el)return;el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2400)}
@@ -1061,9 +1117,21 @@ function onWin(){
  if(G.mode==="endless"){SAVE.endlessBest=Math.max(SAVE.endlessBest,G.level)}
  saveSave();showWin(stars,reward)}
 /* ============ HELPERS ============ */
+/* Adds an empty mat and re-evaluates the board.
+   The board may already be flagged "stuck" because every mat was busy.
+   A spare mat makes it playable again, so the status has to be recomputed -
+   otherwise commitMove keeps refusing every move and nothing can be sent
+   to the new mat. */
+function addSpareMat(state){
+ state.mats.push({troupeId:null,colour:null,size:0,carried:0});
+ state.status=computeStatus(state);
+ return state}
 function useSpareMat(){
- if(G.spareUsed||G.state.mats.length>(G.params&&G.params.mats||4))return;
- if(SAVE.helpers.spare<=0){showShop();return}SAVE.helpers.spare--;G.spareUsed=true;G.state.mats.push({troupeId:null,colour:null,size:0,carried:0});G.helpersUsed++;saveSave();resizeCanvas();render();announce("A spare mat is open.");toast("Spare mat opened")}
+ if(!G.state||G.spareUsed||G.state.mats.length>(G.params&&G.params.mats||4))return;
+ if(SAVE.helpers.spare<=0){showShop();return}
+ SAVE.helpers.spare--;G.spareUsed=true;
+ addSpareMat(G.state);
+ G.helpersUsed++;saveSave();resizeCanvas();render();announce("A spare mat is open.");toast("Spare mat opened")}
 function useWhistle(){
  if(SAVE.helpers.whistle<=0){showShop();return}
  const sleepers=G.state.troupes.filter(t=>t.sleepy);
@@ -1310,7 +1378,49 @@ function runTests(){
   ok("6. Stuck only when mats full & no match",computeStatus({cols:2,rows:2,rocks:[],gates:[],troupes:[],mats:[{troupeId:1,colour:"red",size:1,carried:0}],rivers:[[ {c:"blue",misty:false}]]})==="stuck"&&computeStatus({cols:2,rows:2,rocks:[],gates:[],troupes:[],mats:[{troupeId:null,colour:null,size:0,carried:0}],rivers:[[ {c:"blue",misty:false}]]})==="playing");
   let mono=true;let s2=cloneState(g.state);for(const id of g.solution){const beforeOk=new Set(s2.troupes.filter(t=>!t.sleepy&&!blockedReason(s2,t)).map(t=>t.id));const r=applyMove(s2,id);if(r.result==="blocked"||r.result==="noMat"||r.result==="sleepy"||r.result==="invalid"){mono=false;break}for(const mid of beforeOk)if(mid!==id&&r.state.troupes.some(t=>t.id===mid&&!t.sleepy&&blockedReason(r.state,t))){mono=false;break}s2=r.state}
   ok("7. Removal only opens paths",mono);
-  try{localStorage.setItem(SAVE_KEY,"{corrupt");loadSave();ok("8. Corrupt save recovers",true)}catch(e){ok("8. Corrupt save recovers",false)}
+  /* These two tests must NOT destroy the player's real save. Both stores
+     are set aside and put back afterwards, so the mirror cannot mask what
+     the test is actually checking. */
+  const stash=()=>{const l=localStorage.getItem(SAVE_KEY),m=sessionStorage.getItem(SAVE_MIRROR);try{sessionStorage.removeItem(SAVE_MIRROR)}catch(e){}return{l,m}};
+  const restore=({l,m})=>{try{if(l===null)localStorage.removeItem(SAVE_KEY);else localStorage.setItem(SAVE_KEY,l);if(m!==null)sessionStorage.setItem(SAVE_MIRROR,m)}catch(e){}};
+  try{
+   const saved=stash();
+   localStorage.setItem(SAVE_KEY,"{corrupt");
+   const recovered=loadSave();
+   const recOk=recovered&&typeof recovered.coins==="number"&&recovered.coins>=0&&Array.isArray(recovered.ownedShapes);
+   restore(saved);
+   ok("8. Corrupt save recovers",recOk);
+  }catch(e){ok("8. Corrupt save recovers",false)}
+  try{
+   const saved=stash();
+   const probe=JSON.parse(JSON.stringify(defaultSave()));
+   probe.coins=77;probe.ownedShapes=["round","petal"];probe.shape="petal";probe.savedAt=Date.now();
+   localStorage.setItem(SAVE_KEY,JSON.stringify(probe));
+   const back=loadSave();
+   const persisted=back.coins===77&&back.ownedShapes.includes("petal")&&back.shape==="petal";
+   restore(saved);
+   ok("9. Coins and purchases survive a save/load round trip",persisted);
+  }catch(e){ok("9. Coins and purchases survive a save/load round trip",false)}
+  /* A malformed balance must be repaired, not passed through. */
+  try{
+   const saved=stash();
+   localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,coins:"80",bamboo:-5,ownedShapes:"nope"}));
+   const fixed=loadSave();
+   const fixedOk=fixed.coins===80&&fixed.bamboo===0&&Array.isArray(fixed.ownedShapes);
+   restore(saved);
+   ok("10. A malformed save is repaired on load",fixedOk);
+  }catch(e){ok("10. A malformed save is repaired on load",false)}
+  /* A spare mat must unstick a board whose every mat is busy, otherwise the
+     new mat cannot be sent anything. */
+  try{
+   const st={cols:2,rows:2,rocks:[],gates:[],troupes:[],mats:[{troupeId:1,colour:"red",size:1,carried:0}],rivers:[[{c:"blue",misty:false}]]};
+   st.status=computeStatus(st);
+   const before=st.status;
+   addSpareMat(st);
+   const ev=[];
+   const mi=placeOnMat(st,{id:2,colour:"red",size:1},ev);
+   ok("11. A spare mat unsticks a board with no free mat",before==="stuck"&&st.status==="playing"&&st.mats.length===2&&mi===1&&st.mats[1].troupeId===2);
+  }catch(e){ok("11. A spare mat unsticks a board with no free mat",false)}
  }catch(err){results.push(["Self-tests threw: "+err.message,false])}
  const el=document.getElementById("testResults");if(el)el.innerHTML=results.map(r=>"<p style=\"color:"+(r[1]?"#3FAE5A":"#E5432D")+"\">"+(r[1]?"PASS":"FAIL")+" — "+r[0]+"</p>").join("")}
 /* ============ BOOT ============ */
@@ -1356,7 +1466,7 @@ function boot(){
  on("howBack",()=>showScreen("titleScreen"));
  on("howGotIt",()=>showScreen("titleScreen"));
  on("btnReset",()=>$("resetDlg").classList.add("show"));
- on("resetYes",()=>{try{localStorage.removeItem(SAVE_KEY)}catch(e){}location.reload()});
+ on("resetYes",()=>{try{localStorage.removeItem(SAVE_KEY)}catch(e){}try{sessionStorage.removeItem(SAVE_MIRROR)}catch(e){}memSave=null;location.reload()});
  on("resetNo",()=>$("resetDlg").classList.remove("show"));
  const bindSet=(id,key,after)=>{const el=$(id);if(el)el.onchange=e=>{SAVE.settings[key]=e.target.checked;saveSave();if(after)after()}};
  bindSet("setMusic","music",()=>AudioSys.applySettings());bindSet("setSound","sound",()=>AudioSys.applySettings());bindSet("setVibe","vibrate");bindSet("setConfirm","confirm");bindSet("setSymbols","largeSym",()=>render());bindSet("setMotion","reduced");bindSet("setCustomPanda","customPanda",()=>loadCustomPanda());

@@ -14,9 +14,9 @@ const { chromium } = require('playwright');
 const URL = process.env.GAME_URL || 'http://localhost:8123/index.html';
 const results = [];
 const errors = [];
-const ok = (name, cond) => {
-  results.push((cond ? 'PASS ' : 'FAIL ') + name);
-  if (!cond) errors.push('FAILED: ' + name);
+const ok = (name, cond, extra) => {
+  results.push((cond ? 'PASS ' : 'FAIL ') + name + (extra && !cond ? ' -- ' + extra : ''));
+  if (!cond) errors.push('FAILED: ' + name + (extra ? ' -- ' + extra : ''));
 };
 
 (async () => {
@@ -235,6 +235,113 @@ const ok = (name, cond) => {
   });
   ok('the whole shop costs more than one playthrough earns', econ.catalogue > econ.journeyCoins,
     'catalogue=' + econ.catalogue + ' coins vs journey=' + econ.journeyCoins + ' coins');
+
+  // --- spare mat: it must unstick the board and actually accept a troupe ---
+  await page.evaluate(async () => {
+    // a level that has more troupes than mats, so one troupe can stay on the meadow
+    let lvl = 1;
+    for (let l = 1; l <= 100; l++) { const g = findLevel(l); if (g.state.troupes.length > g.state.mats.length) { lvl = l; break; } }
+    await loadLevel(lvl, 'journey', true);
+  });
+  await page.waitForFunction(() => !G.animBusy, { timeout: 30000 });
+  const spareSetup = await page.evaluate(() => {
+    const s = G.state;
+    const used = s.troupes.slice(0, s.mats.length);
+    s.mats.forEach((m, i) => { const t = used[i]; m.troupeId = t.id; m.colour = t.colour; m.size = t.size; m.carried = 0; });
+    s.troupes = s.troupes.slice(s.mats.length);          // the rest stay on the meadow
+    const have = new Set(s.mats.map(m => m.colour));
+    const all = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
+    const c = all.find(x => !have.has(x)) || 'red';
+    s.rivers = [[{ c: c, misty: false }, { c: c, misty: false }]];  // a lantern no mat can take
+    s.status = computeStatus(s);
+    SAVE.helpers.spare = 1;
+    saveSave();
+    checkEnd();
+    return { status: s.status, mats: s.mats.length, meadow: s.troupes.length };
+  });
+  ok('a board with every mat busy is flagged stuck', spareSetup.status === 'stuck' && spareSetup.meadow > 0, JSON.stringify(spareSetup));
+  await page.waitForTimeout(400);
+  const dlg = await page.evaluate(() => ({
+    shown: document.getElementById('stuckDlg').classList.contains('show'),
+    spareDisabled: document.getElementById('stuckSpare').disabled
+  }));
+  ok('the stuck dialog offers the spare mat', dlg.shown && dlg.spareDisabled === false, JSON.stringify(dlg));
+
+  await page.click('#stuckSpare');
+  await page.waitForTimeout(700);
+  const afterSpare = await page.evaluate(() => ({
+    status: G.state.status, mats: G.state.mats.length,
+    free: G.state.mats.filter(m => m.troupeId == null).length,
+    hidden: !document.getElementById('stuckDlg').classList.contains('show')
+  }));
+  ok('the spare mat unsticks the board', afterSpare.status === 'playing' && afterSpare.mats === spareSetup.mats + 1 && afterSpare.free === 1, JSON.stringify(afterSpare));
+
+  // and something can actually be sent to it
+  const tapPoint = await page.evaluate(() => {
+    const s = G.state;
+    const t = s.troupes.find(x => !x.sleepy && !blockedReason(s, x));   // one that can actually roll
+    if (!t) return null;
+    const px = hexToPixel(t.head[0], t.head[1]);
+    const r = document.getElementById('game').getBoundingClientRect();
+    return { id: t.id, x: r.left + px[0], y: r.top + px[1] };
+  });
+  const movesBefore = await page.evaluate(() => G.moves);
+  if (tapPoint) { await page.mouse.click(tapPoint.x, tapPoint.y); await page.waitForTimeout(1400); }
+  const afterTap = await page.evaluate(() => ({
+    moves: G.moves, mats: G.state.mats.map(m => m.troupeId), status: G.state.status
+  }));
+  ok('a troupe can be sent to the spare mat', !!tapPoint && afterTap.moves === movesBefore + 1 && afterTap.mats.includes(tapPoint.id), JSON.stringify(afterTap));
+  // every mat is busy again now, so the game raises the stuck dialog again - close it
+  await page.evaluate(() => hideStuck());
+  await page.waitForTimeout(200);
+
+  // --- persistence: coins and purchases must survive a reload ---
+  await page.evaluate(() => { SAVE.bamboo = 500; SAVE.coins = 100; saveSave(); });
+  await page.evaluate(() => showScreen('titleScreen'));
+  await page.click('#btnShop'); await page.waitForTimeout(500);
+  // Buy one specific lantern by name, so the assertion does not depend on
+  // what an earlier step already owned.
+  const boughtShape = await page.evaluate(() => {
+    const row = [...document.querySelectorAll('#shopShapes .shopItem')]
+      .find(r => r.querySelector('.shopName').textContent === 'Star lantern');
+    const cost = parseInt(row.querySelector('button').textContent, 10);
+    row.querySelector('button').click();
+    return { cost, coins: SAVE.coins };
+  });
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  const afterReload = await page.evaluate(() => ({
+    coins: SAVE.coins, bamboo: SAVE.bamboo,
+    shapes: SAVE.ownedShapes.slice(), shape: SAVE.shape
+  }));
+  ok('a shop purchase survives a page reload', afterReload.shapes.includes('star') && afterReload.shape === 'star', JSON.stringify(afterReload));
+  ok('the coin balance survives a page reload', afterReload.coins === 100 - boughtShape.cost, JSON.stringify(afterReload) + ' cost=' + boughtShape.cost);
+  ok('the bamboo balance survives a page reload', afterReload.bamboo === 500, JSON.stringify(afterReload));
+
+  // an exchange must survive too
+  await page.evaluate(() => { SAVE.bamboo = 250; SAVE.coins = 0; saveSave(); });
+  await page.evaluate(() => showScreen('titleScreen'));
+  await page.click('#btnShop'); await page.waitForTimeout(500);
+  await page.evaluate(() => document.querySelectorAll('#shopExchange button')[1].click());
+  await page.waitForTimeout(300);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  const afterSwap = await page.evaluate(() => ({ bamboo: SAVE.bamboo, coins: SAVE.coins }));
+  ok('a bamboo-to-coin exchange survives a page reload', afterSwap.bamboo === 150 && afterSwap.coins === 10, JSON.stringify(afterSwap));
+
+  // a damaged save must be repaired, not passed through
+  await page.evaluate(() => {
+    localStorage.setItem('lanternTumble.save.v1', JSON.stringify({ version: 1, coins: '80', bamboo: -5, ownedShapes: 'nope' }));
+    sessionStorage.removeItem('lanternTumble.save.v1.mirror');
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(300);
+  const repaired = await page.evaluate(() => ({
+    coins: SAVE.coins, type: typeof SAVE.coins, bamboo: SAVE.bamboo,
+    shapes: Array.isArray(SAVE.ownedShapes) ? SAVE.ownedShapes.slice() : SAVE.ownedShapes
+  }));
+  ok('a damaged save is repaired on load', repaired.type === 'number' && repaired.coins === 80 && repaired.bamboo === 0 && Array.isArray(repaired.shapes), JSON.stringify(repaired));
 
   await ctx.close();
   await browser.close();

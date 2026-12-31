@@ -83,10 +83,11 @@ panda artwork** and the game draws that panda everywhere.
 | `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
 | `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v5`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned cache (`lantern-tumble-v8`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
+| `persist-test.js` | Playwright persistence script: reloads the page and checks that coins, bamboo and purchases survive, that the `?test=1` page does not wipe the save, and that the mirror works when `localStorage` is blocked. | No (dev) |
 | `playtest.js` | Playwright difficulty playtest harness (see §12). Measures all 100 levels with the engine's own bots. | No (dev) |
 | `mobile-playtest.js` | Playwright phone playtest (see §12): emulated iPhone + 360×640 phone, touch input, shop and custom panda checks. | No (dev) |
 | `download*.png`, `patch.py` | Source artwork and an old patch script from earlier sessions. No effect on the game. Kept on purpose — do not delete. | No (kept) |
@@ -328,6 +329,7 @@ SAVE = {
   bamboo: 120,          // earned from levels
   coins: 0,              // spent in the shop (10 bamboo = 1 coin)
   helpers: { spare: 3, whistle: 3, hint: 3 },
+  savedAt: 0,            // timestamp, so the newest save wins
   ownedShapes: ["round"], shape: "round",
   ownedPatterns: ["plain"], pattern: "plain",
   ownedPandas: ["classic"], panda: "classic",
@@ -339,11 +341,22 @@ SAVE = {
 }
 ```
 
-- Stored under `localStorage` key `"lanternTumble.save.v1"`. `loadSave`
-  merges over `defaultSave()`. Corrupt or wrong-version saves fall back to
-  defaults (self-test 8).
-- `saveSave()` swallows storage errors and keeps an in-memory copy.
-  `persistProgress()` writes `SAVE.current` after every committed move.
+- **Two stores, newest wins.** The save lives under `localStorage` key
+  `"lanternTumble.save.v1"` and is mirrored to `sessionStorage` key
+  `"lanternTumble.save.v1.mirror"`. `loadSave()` reads both and keeps
+  whichever has the higher `savedAt`, so a stale `localStorage` value can
+  never undo a purchase the mirror already recorded — and if `localStorage`
+  is blocked (private mode, quota) the mirror still restores the balance
+  across a reload. `saveSave()` writes both and swallows storage errors.
+- **Every field is validated on the way in** (`sanitizeSave`): coins and
+  bamboo are clamped to non-negative integers, `ownedShapes` /
+  `ownedPatterns` / `ownedPandas` must be arrays of strings, and the
+  selected shape/pattern/panda must be one the player actually owns.
+  A save with `coins:"80"` or `coins:null` is repaired, never passed
+  through into the shop.
+- **The self-tests must never destroy the real save.** Self-tests 8–10
+  stash both stores, poke a scratch payload, and put the real save back.
+- `persistProgress()` writes `SAVE.current` after every committed move.
 - Runtime state `G`: `level`, `mode`, `state`, `startState`, `solution`,
   `params`, `undoStack`, `history`, `moves`, `helpersUsed`, `spareUsed`,
   `pendingConfirm`, `animBusy`, `animSpeed`, `hovered`, `focusId`, `focusIdx`,
@@ -495,7 +508,8 @@ after the player switched sound effects off.
 - **Helpers** (HUD buttons `hUndo`/`hSpare`/`hWhistle`/`hHint`; each use
   increments `G.helpersUsed`, which costs a star):
   - *Spare mat* — adds a 5th empty mat (once per level) and re-flows the mat
-    row.
+    row. `addSpareMat(state)` also recomputes `state.status`, so opening a
+    mat on a board that was flagged `"stuck"` makes it playable again.
   - *Whistle* — **wakes every sleepy troupe** (pushes an undo entry first).
   - *Hint* — highlights the next troupe to send for 2.5 s. It first tries
     `solutionHint()` (exact: replays `G.solution` and compares the state), then
@@ -549,7 +563,7 @@ after the player switched sound effects off.
 
 ### Built-in self-tests — `http://localhost:8000/?test=1`
 
-`runTests()` renders into a `#testResults` div. Currently **8/8 pass in
+`runTests()` renders into a `#testResults` div. Currently **11/11 pass in
 ~9 s**:
 
 1. Levels 1–100 generate and their solutions win.
@@ -560,6 +574,12 @@ after the player switched sound effects off.
 6. Stuck only when the mats are full and nothing matches.
 7. Removal only opens paths (a move never blocks another troupe).
 8. A corrupt save recovers to defaults.
+9. Coins and purchases survive a save/load round trip.
+10. A malformed save is repaired on load (a string or null balance, a
+    negative number, a non-array owned list).
+11. A spare mat unsticks a board with no free mat: the status flips from
+    `"stuck"` to `"playing"` and the new mat accepts a troupe
+    (`addSpareMat` + `placeOnMat`).
 
 If you add a mechanic, add a test here. If you change the `applyMove` contract,
 update test 7 **and** every caller (`commitMove`, `buildRiver`, `loadLevel`
@@ -567,13 +587,15 @@ replay, `askHint`).
 
 ### End-to-end browser test — `playwright-e2e.js`
 
-Headless Chromium script (33 checks): plays level 1 to a win by tapping
+Headless Chromium script (42 checks): plays level 1 to a win by tapping
 troupes, checks undo, the win dialog, map/shop/settings/how-to, the shop
 previews and buying, the hint and spare-mat helpers, the pause dialog, and
 asserts **zero page errors**. It also covers the four fixes in §13a: no
 audio nodes when every sound option is off, Restart clearing the board and
 the saved moves, the bamboo→coin exchange, and the shop being paid in
-coins. Run it with
+coins, plus the spare-mat regression from §13b — it fills every mat, waits
+for the stuck dialog, clicks **Spare mat** and then taps a troupe to prove
+the new mat really takes it. Run it with
 `npm i playwright && npx playwright install chromium`, then:
 
 ```bash
@@ -585,6 +607,21 @@ node playwright-e2e.js
 generator.** Note when driving the page from JS: `applyMove` returns
 `{state, result, events}`, `loadLevel` is async (await it), and input is
 ignored while `G.animBusy` is true — wait for it to clear between moves.
+
+### Persistence test — `persist-test.js`
+
+```bash
+python3 -m http.server 8123 &
+node persist-test.js
+```
+
+Checks that the shop state survives a page reload: a purchase, the coin
+balance, the bamboo balance and a bamboo→coin exchange all come back
+after `page.reload()`. It also asserts that running the `?test=1` self-test
+page does **not** wipe a real save, that a damaged save is repaired rather
+than passed into the shop, that the `sessionStorage` mirror restores the
+purchase when `localStorage` is blocked, and that clearing the save resets
+the balance. Last run: **3/3 PASS, no page errors**.
 
 ### Difficulty playtest — `playtest.js`
 
@@ -742,6 +779,23 @@ These four were live bugs reported from play:
 
 ---
 
+## 13b. Bugs found and fixed in the spare-mat pass
+
+25. **The spare mat could not be used when space ran out.** `useSpareMat()`
+    pushed the new mat onto `G.state.mats` but left `G.state.status` alone.
+    A board where every mat is busy is flagged `"stuck"`, and
+    `commitMove()` starts with
+    `if(!G.state||G.state.status==="win"||G.state.status==="stuck"||G.animBusy)return;`
+    - so the stale status rejected **every** move: the mat appeared, and
+    nothing could be sent to it. The mat now goes through
+    `addSpareMat(state)`, which pushes the empty mat **and** recomputes the
+    status with `computeStatus(state)`, so the board flips back to
+    `"playing"`. Watch out for this pattern elsewhere: any state change that
+    can make a stuck board playable has to re-evaluate `status`, because the
+    status is a gate, not just a label.
+
+---
+
 ## 14. Known quirks and tech debt
 
 1. **New engine functions must be added to the worker's `fns` array** in
@@ -759,7 +813,7 @@ These four were live bugs reported from play:
    "continue".
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v5`.
+   `lantern-tumble-v8`.
 7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
@@ -823,8 +877,9 @@ level must still end in a win or it is discarded.
 
 ## 16. Release checklist
 
-- [x] `?test=1` — all 8 self-tests pass (~9 s).
-- [x] `playwright-e2e.js` — all 33 checks pass with no page errors.
+- [x] `?test=1` — all 11 self-tests pass (~9 s).
+- [x] `playwright-e2e.js` — all 42 checks pass with no page errors.
+- [x] `persist-test.js` — 3/3 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.
 - [x] `mobile-playtest.js` — 19/19 checks pass on the iPhone and small-phone profiles.
 - [x] Shop previews — every item renders (asserted by the e2e).
