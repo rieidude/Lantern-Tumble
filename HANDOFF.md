@@ -83,7 +83,7 @@ panda artwork** and the game draws that panda everywhere.
 | `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
 | `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v9`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned cache (`lantern-tumble-v10`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
@@ -363,8 +363,61 @@ SAVE = {
   `pregen`, `tooltipShown`, `animRoll`, `animBump`, `rollData`.
 - **Star rating:** 3 stars if `G.helpersUsed === 0`, 2 if ≤ 2, else 1.
   `helpersUsed` is reset in `loadLevel`.
-- **Win reward (bamboo):** `10 + (level % 10 === 0 ? 30 : 15)` → 25, or 40 on
-  place-final levels.
+- **Win reward (bamboo):** see §7a — the curve, the lucky levels and the
+  half reward for a level you already cleared.
+
+---
+
+## 7a. The bamboo economy
+
+Bamboo is the level reward; the shop is paid in coins; the shop's Exchange
+panel converts at 10 bamboo = 1 coin. So the reward curve decides how fast
+the catalogue (~460 coins) can be bought.
+
+**The curve** — `BAMBOO_BLOCKS`, one entry per block of five levels:
+
+| 1–5 | 25 | | 6–10 | 21 |
+| 11–15 | 18 | | 16–20 | 15 |
+| 21–25 | 13 | | 26–30 | 11 |
+| 31–35 | 9 | | 36–40 | 8 |
+| 41–45 | 7 | | 46–50 | 6 |
+| 51–55 | 5 | | 56–60 | 4 |
+| 61–65 | 3 | | 66–70 | 3 |
+| 71–75 | 3 | | 76–80 | 3 |
+| 81–85 | 3 | | 86–90 | 3 |
+| 91–95 | 3 | | 96–100 | 3 |
+
+The first five levels pay the same, and every block of five after that pays
+less than the one before it, until the reward bottoms out at 3 bamboo (a
+strictly falling integer curve cannot go below that and still be worth
+playing).
+
+**Lucky levels** — past level 10 a level may pay **10 bamboo extra**. The
+luck is rolled from a deterministic hash of the level number
+(`luckyRoll`), so a level keeps its luck every time it is played and
+restarting cannot re-roll it. `luckyLevels()` walks levels 11–100 and
+never marks two levels less than **five apart**, so a lucky level can never
+appear more than once in any five levels. At the current odds (0.15) ten of
+the ninety levels are lucky.
+
+**Half reward** — clearing a level you already cleared pays **half**
+(`Math.floor`). `levelDone(mode, level)` answers "was this cleared
+before?" from `SAVE.stars` (journey), `SAVE.lastNightly` (the nightly
+level is cleared once a day) or `SAVE.endlessBest` (endless).
+
+**Restarting** — restarting a level you have **not** cleared yet costs
+**25 coins**; restarting one you already cleared is **free** (but pays half
+again). The charge is never silent: `requestRestart()` opens the
+`restartDlg` confirm dialog first, and a player who cannot afford it is
+told so and nothing is charged. The cost only applies once a move has been
+made — before that there is nothing to restart. Every restart entry point
+(`btnRestart`, `pauseRestart`, `stuckRestart`, `winReplay`) goes
+through `requestRestart()`.
+
+**The numbers:** a full 100-level playthrough is worth ~830 bamboo of base
+reward plus ~100 bamboo of luck ≈ **930 bamboo ≈ 93 coins**, against
+~265 coins under the old flat 25-per-level curve. Buying the whole
+catalogue is now a five-playthrough goal instead of a two-playthrough one.
 
 ---
 
@@ -515,6 +568,11 @@ after the player switched sound effects off.
     `solutionHint()` (exact: replays `G.solution` and compares the state), then
     the worker solver, then falls back to "any movable troupe". A hint costs one
     helper and one star; it is refunded only when no hint is possible.
+- **Restart** — restarting a level you have **not** cleared yet costs **25
+  coins**; restarting one you already cleared is free (but pays half the
+  bamboo again). The charge is never silent: the `restartDlg` confirm
+  dialog asks first, and a player who cannot afford it is told so and is
+  not charged. See §7a.
 - **Shop** (`showShop`): helpers ×1 for coins (spare 8, whistle 10, hint
   8), plus `SHAPES`, `PATTERNS` and `PANDAS` cosmetics.
   - **Two currencies.** Levels pay **bamboo**; the shop takes **coins**. The
@@ -563,7 +621,7 @@ after the player switched sound effects off.
 
 ### Built-in self-tests — `http://localhost:8000/?test=1`
 
-`runTests()` renders into a `#testResults` div. Currently **11/11 pass in
+`runTests()` renders into a `#testResults` div. Currently **13/13 pass in
 ~9 s**:
 
 1. Levels 1–100 generate and their solutions win.
@@ -580,6 +638,9 @@ after the player switched sound effects off.
 11. A spare mat unsticks a board with no free mat: the status flips from
     `"stuck"` to `"playing"` and the new mat accepts a troupe
     (`addSpareMat` + `placeOnMat`).
+12. The bamboo reward falls every five levels, the first five levels pay
+    the same, and lucky levels are never closer than five levels apart.
+13. A level you already cleared pays half, and a lucky level pays 10 extra.
 
 If you add a mechanic, add a test here. If you change the `applyMove` contract,
 update test 7 **and** every caller (`commitMove`, `buildRiver`, `loadLevel`
@@ -587,7 +648,7 @@ replay, `askHint`).
 
 ### End-to-end browser test — `playwright-e2e.js`
 
-Headless Chromium script (42 checks): plays level 1 to a win by tapping
+Headless Chromium script (48 checks): plays level 1 to a win by tapping
 troupes, checks undo, the win dialog, map/shop/settings/how-to, the shop
 previews and buying, the hint and spare-mat helpers, the pause dialog, and
 asserts **zero page errors**. It also covers the four fixes in §13a: no
@@ -595,7 +656,10 @@ audio nodes when every sound option is off, Restart clearing the board and
 the saved moves, the bamboo→coin exchange, and the shop being paid in
 coins, plus the spare-mat regression from §13b — it fills every mat, waits
 for the stuck dialog, clicks **Spare mat** and then taps a troupe to prove
-the new mat really takes it. Run it with
+the new mat really takes it, and the bamboo economy from §7a — replaying a
+cleared level is free and pays half, restarting an uncleared level asks
+first and costs 25 coins, and a player who cannot pay is refused without
+being charged. Run it with
 `npm i playwright && npx playwright install chromium`, then:
 
 ```bash
@@ -852,7 +916,7 @@ These four were live bugs reported from play:
    "continue".
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v9`.
+   `lantern-tumble-v10`.
 7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
@@ -916,8 +980,8 @@ level must still end in a win or it is discarded.
 
 ## 16. Release checklist
 
-- [x] `?test=1` — all 11 self-tests pass (~9 s).
-- [x] `playwright-e2e.js` — all 42 checks pass with no page errors.
+- [x] `?test=1` — all 13 self-tests pass (~9 s).
+- [x] `playwright-e2e.js` — all 48 checks pass with no page errors.
 - [x] `persist-test.js` — 3/3 checks pass with no page errors.
 - [x] `sw-update-test.js` — 7/7 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.

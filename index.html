@@ -209,6 +209,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:#E5432D;flex:none}
 <p>The mats are full and the front lantern matches none of them. Take a breath - you can undo.</p>
 <div class="row"><button class="primary" id="stuckUndo">Undo</button><button id="stuckSpare">Spare mat</button></div>
 <div class="row"><button id="stuckRestart">Restart</button><button id="stuckClose">Keep looking</button></div></div></div>
+<div class="overlay" id="restartDlg"><div class="dialog"><h2 id="restartTitle">Restart the level?</h2><p id="restartMsg"></p>
+<div class="row"><button class="primary" id="restartYes">Restart</button><button id="restartNo">Keep playing</button></div></div></div>
 <div class="overlay" id="resetDlg"><div class="dialog"><h2>Reset everything?</h2><p>Progress, stars, bamboo, coins and helpers will be cleared.</p>
 <div class="row"><button class="primary" id="resetYes">Yes, reset</button><button id="resetNo">Keep my progress</button></div></div></div>
 <script>
@@ -1108,14 +1110,78 @@ function checkEnd(){
  if(G.state.status==="win"){onWin()}
  else if(G.state.status==="stuck"){showStuck()}
  else if(!G.state.rivers.every(l=>!l.length))checkTooltips()}
+/* ============ BAMBOO ECONOMY ============
+   Clearing a level pays bamboo, and bamboo is what the shop trades for
+   coins, so this curve decides how fast the shop can be filled. It used to
+   pay 25 bamboo for every level (40 on every tenth), so one playthrough
+   was worth ~265 coins - more than half the whole catalogue. Now:
+     - the first five levels all pay the same,
+     - every five levels after that the reward drops,
+     - past level 10 a level may be "lucky" and pay 10 bamboo extra, but
+       never two lucky levels within five levels of each other,
+     - clearing a level you already cleared pays half.
+   Restarting a level you have not cleared yet costs 25 coins. Restarting
+   one you already cleared is free - but it pays half the bamboo again. */
+const BAMBOO_BLOCKS=[25,21,18,15,13,11,9,8,7,6,5,4,3,3,3,3,3,3,3,3];
+const LUCKY_BAMBOO=10,LUCKY_ODDS=0.15,RESTART_COST=25;
+function bambooBase(level){const b=Math.floor((level-1)/5);return BAMBOO_BLOCKS[b>=0&&b<BAMBOO_BLOCKS.length?b:BAMBOO_BLOCKS.length-1]||3}
+/* A cheap deterministic hash, so a level keeps the same luck every time it
+   is played - restarting must not re-roll the bonus. */
+function luckyRoll(n){let x=Math.imul(n,2654435761)>>>0;x^=x>>>15;x=Math.imul(x,2246822507);x^=x>>>13;return (x>>>0)/4294967296}
+let LUCKY_SET=null;
+function luckyLevels(){
+ if(LUCKY_SET)return LUCKY_SET;
+ LUCKY_SET=new Set();let last=-99;
+ for(let l=11;l<=100;l++)if(l-last>=5&&luckyRoll(l)<LUCKY_ODDS){LUCKY_SET.add(l);last=l}
+ return LUCKY_SET}
+function isLucky(level){return luckyLevels().has(level)}
+function bambooReward(level,repeat){
+ let total=bambooBase(level);
+ if(!repeat&&isLucky(level))total+=LUCKY_BAMBOO;
+ if(repeat)total=Math.floor(total/2);
+ return total}
+/* Has this level been cleared before? Journey keeps stars, the nightly
+   level is cleared once a day, endless counts up to its best level. */
+function todayKey(){const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()}
+function levelDone(mode,level){
+ if(mode==="journey")return (SAVE.stars[level]||0)>0;
+ if(mode==="nightly")return SAVE.lastNightly===todayKey();
+ return level>0&&level<=(SAVE.endlessBest||0)}
+/* What a restart costs right now: free for a level already cleared, 25
+   coins for a new one - but not before the first move, there is nothing to
+   undo yet then. */
+function restartCharge(){
+ if(levelDone(G.mode,G.level))return 0;
+ return G.moves>0?RESTART_COST:0}
+function restartLabel(){const c=restartCharge();return c?("Restart ("+c+" coins)"):"Restart"}
+/* Restarting a level you have not cleared yet costs coins, so the player is
+   asked first - a coin charge must never be silent. */
+let restartFrom="bar";
+function requestRestart(from){
+ restartFrom=from||"bar";
+ const cost=restartCharge();
+ if(!cost){doRestart();return}
+ if(SAVE.coins<cost){toast("Restarting costs "+cost+" coins - you have "+SAVE.coins);if(restartFrom==="pause")showPause();else if(restartFrom==="stuck")showStuck();return}
+ document.getElementById("restartTitle").textContent="Restart for "+cost+" coins?";
+ document.getElementById("restartMsg").textContent="You have not cleared this level yet, so restarting costs "+cost+" coins. You have "+SAVE.coins+".";
+ document.getElementById("restartDlg").classList.add("show")}
+function doRestart(){
+ const cost=restartCharge();
+ hideRestart();
+ if(cost){
+  if(SAVE.coins<cost)return;
+  SAVE.coins-=cost;saveSave();refreshBadges();toast("-"+cost+" coins for the restart")}
+ loadLevel(G.level,G.mode,true)}
+function hideRestart(){document.getElementById("restartDlg").classList.remove("show")}
 function onWin(){
  AudioSys.win();const stars=G.helpersUsed===0?3:(G.helpersUsed<=2?2:1);
- const reward=10+((G.level%10===0)?30:15);
+ const repeat=levelDone(G.mode,G.level);
+ const reward=bambooReward(G.level,repeat);
  SAVE.bamboo+=reward;SAVE.helpersUsed=0;
  if(G.mode==="journey"){SAVE.stars[G.level]=Math.max(SAVE.stars[G.level]||0,stars);SAVE.unlocked=Math.max(SAVE.unlocked,G.level+1);SAVE.current={mode:"journey",level:Math.min(100,G.level+1),moves:[]}}
- if(G.mode==="nightly"){const d=new Date();const key=d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();if(SAVE.lastNightly!==key){const y=new Date(d-86400000);const yk=y.getFullYear()+"-"+(y.getMonth()+1)+"-"+y.getDate();SAVE.streak=SAVE.lastNightly===yk?SAVE.streak+1:1;SAVE.lastNightly=key}}
+ if(G.mode==="nightly"){const key=todayKey();if(SAVE.lastNightly!==key){const y=new Date(Date.now()-86400000);const yk=y.getFullYear()+"-"+(y.getMonth()+1)+"-"+y.getDate();SAVE.streak=SAVE.lastNightly===yk?SAVE.streak+1:1;SAVE.lastNightly=key}}
  if(G.mode==="endless"){SAVE.endlessBest=Math.max(SAVE.endlessBest,G.level)}
- saveSave();showWin(stars,reward)}
+ saveSave();showWin(stars,reward,repeat)}
 /* ============ HELPERS ============ */
 /* Adds an empty mat and re-evaluates the board.
    The board may already be flagged "stuck" because every mat was busy.
@@ -1206,18 +1272,18 @@ function showScreen(id){document.querySelectorAll(".screen").forEach(x=>x.classL
 function renderHelpers(){
  const set=(id,n)=>{const el=document.getElementById(id);if(el)el.textContent=n};
  set("undoCount",G.undoStack.length);set("spareCount",SAVE.helpers.spare);set("whistleCount",SAVE.helpers.whistle);set("hintCount",SAVE.helpers.hint);refreshBadges()}
-function showWin(stars,reward){
+function showWin(stars,reward,repeat){
  const d=document.getElementById("winDlg");d.classList.add("show");
  document.getElementById("winTitle").textContent=G.mode==="nightly"?"Nightly Lantern complete!":(G.mode==="endless"?"Endless level clear!":"Level clear!");
  document.getElementById("winStars").textContent="★".repeat(stars)+"☆".repeat(3-stars);
- document.getElementById("winText").textContent="+"+reward+" bamboo earned in "+G.moves+" moves. Exchange it for coins in the shop."+(SAVE.streak&&G.mode==="nightly"?" Streak: "+SAVE.streak+" days 🔥":"");
+ document.getElementById("winText").textContent="+"+reward+" bamboo earned in "+G.moves+" moves."+(repeat?" Half reward - you cleared this level before.":"")+" Exchange it for coins in the shop."+(SAVE.streak&&G.mode==="nightly"?" Streak: "+SAVE.streak+" days 🔥":"");
  const hero=document.getElementById("winHero");if(hero){hero.classList.remove("hop");void hero.offsetWidth;hero.classList.add("hop")}}
 function hideWin(){document.getElementById("winDlg").classList.remove("show")}
-function showStuck(){const d=document.getElementById("stuckDlg");d.classList.add("show");const sp=document.getElementById("stuckSpare");if(sp)sp.disabled=(G.spareUsed||!G.state||G.state.mats.length>(G.params&&G.params.mats||4))}
+function showStuck(){const d=document.getElementById("stuckDlg");d.classList.add("show");const sp=document.getElementById("stuckSpare");if(sp)sp.disabled=(G.spareUsed||!G.state||G.state.mats.length>(G.params&&G.params.mats||4));const rb=document.getElementById("stuckRestart");if(rb)rb.textContent=restartLabel()}
 function hideStuck(){document.getElementById("stuckDlg").classList.remove("show")}
 function showTooltip(kind){const t=TIPS[kind];if(!t)return;const body=document.getElementById("tooltipBody");if(!body)return;body.innerHTML="<h2>"+t.title+"</h2><p>"+t.text+"</p><div class=\"row\"><button class=\"btn primary\" onclick=\"hideTooltip()\">Got it</button></div>";document.getElementById("tooltip").classList.add("show")}
 function hideTooltip(){document.getElementById("tooltip").classList.remove("show")}
-function showPause(){document.getElementById("pauseInfo").textContent="Level "+G.level+" · "+G.moves+" moves";document.getElementById("pauseDlg").classList.add("show")}
+function showPause(){document.getElementById("pauseInfo").textContent="Level "+G.level+" · "+G.moves+" moves";const rb=document.getElementById("pauseRestart");if(rb)rb.textContent=restartLabel();document.getElementById("pauseDlg").classList.add("show")}
 function hidePause(){document.getElementById("pauseDlg").classList.remove("show")}
 /* ---- shop previews: every item is drawn, nothing is an empty row ---- */
 function shopCanvas(w,h){const cv=document.createElement("canvas");const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cv.className="shopIcon";cv.style.width=w+"px";cv.style.height=h+"px";const cx=cv.getContext("2d");cx.scale(cv.width/w,cv.height/h);return{cv,cx}}
@@ -1451,6 +1517,27 @@ function runTests(){
    const mi=placeOnMat(st,{id:2,colour:"red",size:1},ev);
    ok("11. A spare mat unsticks a board with no free mat",before==="stuck"&&st.status==="playing"&&st.mats.length===2&&mi===1&&st.mats[1].troupeId===2);
   }catch(e){ok("11. A spare mat unsticks a board with no free mat",false)}
+  /* The bamboo curve: the first five levels pay the same, every five levels
+     after that the reward drops, and a lucky level can never be closer than
+     five levels to another one. */
+  try{
+   let curveOk=bambooBase(1)===bambooBase(5);
+   /* Every block of five pays less than the one before it, until the
+      reward has bottomed out at the floor of 3 bamboo. */
+   for(let b=1;b<BAMBOO_BLOCKS.length;b++){
+    if(BAMBOO_BLOCKS[b]>BAMBOO_BLOCKS[b-1])curveOk=false;
+    if(BAMBOO_BLOCKS[b-1]>3&&BAMBOO_BLOCKS[b]>=BAMBOO_BLOCKS[b-1])curveOk=false}
+   const luck=[...luckyLevels()];
+   let spacingOk=true;
+   for(let i=1;i<luck.length;i++)if(luck[i]-luck[i-1]<5)spacingOk=false;
+   let onlyPast10=true;for(const l of luck)if(l<=10)onlyPast10=false;
+   const noTwoInFive=luck.every((l,i)=>i===0||l-luck[i-1]>=5);
+   ok("12. The bamboo reward falls every five levels",curveOk&&spacingOk&&onlyPast10&&noTwoInFive&&luck.length>0&&luck.length<=18,"curve="+curveOk+" luck="+luck.length);
+   /* A level you already cleared pays half, a lucky level pays 10 extra. */
+   const plain=bambooReward(20,false),repeat=bambooReward(20,true);
+   const luckyOne=luck[0];
+   ok("13. A cleared level pays half and a lucky level pays extra",repeat===Math.floor(plain/2)&&plain>=bambooBase(20)&&bambooReward(luckyOne,false)>=bambooBase(luckyOne)+LUCKY_BAMBOO,"plain="+plain+" repeat="+repeat);
+  }catch(e){ok("12. The bamboo reward falls every five levels",false);ok("13. A cleared level pays half and a lucky level pays extra",false)}
  }catch(err){results.push(["Self-tests threw: "+err.message,false])}
  const el=document.getElementById("testResults");if(el)el.innerHTML=results.map(r=>"<p style=\"color:"+(r[1]?"#3FAE5A":"#E5432D")+"\">"+(r[1]?"PASS":"FAIL")+" — "+r[0]+"</p>").join("")}
 /* ============ BOOT ============ */
@@ -1487,27 +1574,29 @@ function boot(){
  });
  on("mapBack",()=>showScreen("titleScreen"));
  on("btnPause",showPause);
- on("btnRestart",()=>loadLevel(G.level,G.mode,true));
+ on("btnRestart",()=>requestRestart("bar"));
  on("hUndo",doUndo);
  on("hSpare",useSpareMat);
  on("hWhistle",useWhistle);
  on("hHint",useHint);
  on("pauseResume",hidePause);
- on("pauseRestart",()=>{hidePause();loadLevel(G.level,G.mode,true)});
+ on("pauseRestart",()=>{hidePause();requestRestart("pause")});
  on("pauseHow",()=>{hidePause();showScreen("howScreen")});
  on("pauseQuit",()=>{hidePause();showScreen("titleScreen")});
  on("winNext",()=>{hideWin();if(G.mode==="endless")loadLevel(G.level+1,"endless");else if(G.mode==="nightly")showScreen("titleScreen");else loadLevel(Math.min(100,G.level+1),"journey")});
  on("winMap",()=>{hideWin();drawMap();showScreen("mapScreen")});
- on("winReplay",()=>{hideWin();loadLevel(G.level,G.mode,true)});
+ on("winReplay",()=>{hideWin();requestRestart("win")});
  on("winQuit",()=>{hideWin();showScreen("titleScreen")});
  on("stuckUndo",()=>{hideStuck();doUndo()});
  on("stuckSpare",()=>{hideStuck();useSpareMat()});
- on("stuckRestart",()=>{hideStuck();loadLevel(G.level,G.mode,true)});
+ on("stuckRestart",()=>{hideStuck();requestRestart("stuck")});
  on("stuckClose",hideStuck);
  on("shopBack",()=>showScreen(shopBackTo));
  on("setBack",()=>showScreen("titleScreen"));
  on("howBack",()=>showScreen("titleScreen"));
  on("howGotIt",()=>showScreen("titleScreen"));
+ on("restartYes",()=>doRestart());
+ on("restartNo",()=>{hideRestart();if(restartFrom==="pause")showPause();else if(restartFrom==="stuck")showStuck()});
  on("btnReset",()=>$("resetDlg").classList.add("show"));
  on("resetYes",()=>{try{localStorage.removeItem(SAVE_KEY)}catch(e){}try{sessionStorage.removeItem(SAVE_MIRROR)}catch(e){}memSave=null;location.reload()});
  on("resetNo",()=>$("resetDlg").classList.remove("show"));

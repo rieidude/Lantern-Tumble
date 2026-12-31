@@ -75,6 +75,30 @@ const ok = (name, cond, extra) => {
   await page.waitForTimeout(600);
   ok('the win dialog closes', await page.evaluate(() => !document.getElementById('winDlg').classList.contains('show')));
 
+  // --- the bamboo economy ---
+  // A level that was already cleared can be replayed for free, and pays half.
+  const bambooBefore = await page.evaluate(() => SAVE.bamboo);
+  await page.evaluate(() => loadLevel(G.level, G.mode, true));
+  await page.waitForFunction(() => !G.animBusy, { timeout: 30000 });
+  const freeReplay = await page.evaluate(() => ({ charge: restartCharge(), label: restartLabel() }));
+  ok('replaying a cleared level is free', freeReplay.charge === 0, JSON.stringify(freeReplay));
+  for (const id of sol) {
+    if (await page.evaluate(() => G.state.status !== 'playing')) break;
+    await tapTroupe(id);
+    await idle();
+  }
+  await page.waitForTimeout(600);
+  const repeatBamboo = await page.evaluate(() => SAVE.bamboo);
+  const expectedHalf = await page.evaluate(() => Math.floor(bambooReward(G.level, true)));
+  ok('clearing a level again pays half the bamboo',
+    repeatBamboo - bambooBefore === expectedHalf,
+    'gained ' + (repeatBamboo - bambooBefore) + ' expected ' + expectedHalf);
+  await page.evaluate(() => hideWin());
+  await page.waitForTimeout(300);
+
+  await page.evaluate(() => showScreen('titleScreen'));
+  await page.waitForTimeout(300);
+
   // --- screens ---
   await page.click('#btnMap'); await page.waitForTimeout(400);
   ok('the map opens', await page.evaluate(() => document.getElementById('mapScreen').classList.contains('active')));
@@ -181,7 +205,17 @@ const ok = (name, cond, extra) => {
   await tapTroupe(await page.evaluate(() => G.state.troupes[0].id));
   await idle();
   ok('a move happened before the restart', await page.evaluate(() => G.moves === 1));
-  await page.click('#btnRestart'); await page.waitForTimeout(1500); await idle();
+
+  // Restarting a level that has NOT been cleared yet costs 25 coins, and
+  // the player is asked first.
+  await page.evaluate(() => { SAVE.coins = 100; saveSave(); });
+  const coinsBefore = await page.evaluate(() => SAVE.coins);
+  await page.click('#btnRestart'); await page.waitForTimeout(600);
+  ok('restarting an uncleared level asks before charging',
+    await page.evaluate(() => document.getElementById('restartDlg').classList.contains('show')));
+  ok('the restart dialog states the price',
+    await page.evaluate(() => /25/.test(document.getElementById('restartMsg').textContent)));
+  await page.click('#restartYes'); await page.waitForTimeout(1500); await idle();
   const restarted = await page.evaluate(() => ({
     moves: G.moves, history: G.history.length, troupes: G.state.troupes.length,
     saved: (SAVE.current && SAVE.current.moves || []).length
@@ -189,6 +223,21 @@ const ok = (name, cond, extra) => {
   ok('Restart clears the move count', restarted.moves === 0, JSON.stringify(restarted));
   ok('Restart puts every troupe back on the meadow', restarted.troupes === rest.troupes, JSON.stringify(restarted));
   ok('Restart clears the saved moves for the level', restarted.saved === 0, JSON.stringify(restarted));
+  ok('the restart cost 25 coins', await page.evaluate(() => SAVE.coins) === coinsBefore - 25,
+    'coins ' + coinsBefore + ' -> ' + await page.evaluate(() => SAVE.coins));
+
+  // Too few coins: the restart is refused and nothing is charged.
+  await page.evaluate(() => { SAVE.coins = 5; saveSave(); });
+  await tapTroupe(await page.evaluate(() => G.state.troupes[0].id));
+  await idle();
+  const poor = await page.evaluate(() => ({ coins: SAVE.coins, moves: G.moves }));
+  await page.click('#btnRestart'); await page.waitForTimeout(600);
+  const poorAfter = await page.evaluate(() => ({
+    coins: SAVE.coins, moves: G.moves,
+    dialog: document.getElementById('restartDlg').classList.contains('show')
+  }));
+  ok('a player who cannot pay cannot restart, and is not charged',
+    poorAfter.coins === poor.coins && poorAfter.moves === poor.moves && !poorAfter.dialog, JSON.stringify(poorAfter));
 
   // --- coins: the shop is paid in coins, bought with bamboo ---
   await page.evaluate(() => showScreen('titleScreen'));
