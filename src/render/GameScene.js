@@ -307,6 +307,7 @@ export class GameScene extends Phaser.Scene {
     this.layout = computeLayout({
       W: this.W, H: this.H, cols, rows, matCount,
       topInset: this.topInset, bottomInset: this.bottomInset,
+      lanes: s && s.rivers ? s.rivers.length : 1,
     });
     this.placeIdx = paletteIndexForLevel(level);
     this.palette = paletteForLevel(level);
@@ -422,12 +423,17 @@ export class GameScene extends Phaser.Scene {
     ]);
     g.fillRect(0, L.meadowTop - 8, W, Math.max(0, L.meadowBottom - L.meadowTop + 16));
 
+    const inZone = (x, y, r, pad) =>
+      x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad;
+    const offPlay = (x, y, pad) =>
+      inZone(x, y, L.meadow, pad) || inZone(x, y, L.matBand, pad) ||
+      inZone(x, y, L.river, pad) || (L.rail ? inZone(x, y, L.rail, pad) : false);
+
     // grass tufts away from the play area
     for (let i = 0; i < 28; i++) {
       const x = hash01(i * 9301 + 49297) * W;
       const y = L.meadowTop + 10 + hash01(i * 41 + 7) * Math.max(10, H - L.meadowTop - 18);
-      if (x > L.meadow.x - 5 && x < L.meadow.x + L.meadow.w + 5 && y > L.meadowTop - 2 && y < L.meadowBottom + 4) continue;
-      if (y > L.matBand.y - 5 && x > L.rowX - 10 && x < L.rowX + L.slotW * L.nMats + 10) continue;
+      if (offPlay(x, y, 5)) continue;
       g.lineStyle(1.4, 0x9ed4a8, 0.2);
       g.strokePoints([V(x, y), V(x - 2.4, y - 6)], false, false);
       g.strokePoints([V(x, y), V(x + 2.4, y - 5)], false, false);
@@ -438,8 +444,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < 9; i++) {
       const x = 24 + hash01(i * 73 + 9) * (W - 48);
       const y = L.meadowTop + 24 + hash01(i * 91 + 17) * Math.max(8, H - L.meadowTop - 80);
-      if (x > L.meadow.x - 8 && x < L.meadow.x + L.meadow.w + 8 && y < L.meadowBottom + 6) continue;
-      if (y > L.matBand.y - 8 && x > L.rowX - 12 && x < L.rowX + L.slotW * L.nMats + 12) continue;
+      if (offPlay(x, y, 8)) continue;
       const col = flowerCols[i % 3];
       g.fillRadialGradient(x, y, 0, 9, [
         { color: col, alpha: 0.3, offset: 0 },
@@ -511,7 +516,8 @@ export class GameScene extends Phaser.Scene {
   drawMarginBamboo() {
     const L = this.layout, P = this.palette, g = this.staticG, W = this.W, H = this.H;
     const leftEdge = L.meadow.x - 14;
-    const rightEdge = L.meadow.x + L.meadow.w + 14;
+    const boardRight = L.meadow.x + L.meadow.w;
+    const rightEdge = Math.max(boardRight, L.rail ? L.rail.x + L.rail.w : 0) + 14;
     const sides = [];
     if (leftEdge > 56) sides.push({ x0: 18, x1: leftEdge - 18, dir: 1 });
     if (W - rightEdge > 56) sides.push({ x0: rightEdge + 18, x1: W - 18, dir: -1 });
@@ -660,7 +666,12 @@ export class GameScene extends Phaser.Scene {
       const fx = lx + r + 3;
       const hex = colNum(front.c);
       const sc = r / (LANTERN_TEX.r * TEX_SCALE);
-      const step = 2 * r * 0.9 + 7;
+      const maxShow = Math.min(show, line.length);
+      let step = 2 * r * 0.9 + 7;
+      if (maxShow > 1) {
+        const fitStep = (laneW - r * 1.8 - 3.5) / (maxShow - 1);
+        if (fitStep > 0) step = Math.min(step, fitStep);
+      }
 
       // water glow + reflection
       const glow = this.add.image(fx, cy + r * 0.18, "glow")
@@ -686,10 +697,9 @@ export class GameScene extends Phaser.Scene {
       this.dynRiver.add(bob);
       const imgs = [];
       const queue = line.map(c => c.c);
-      const maxShow = Math.min(show, line.length);
       for (let i = 0; i < maxShow; i++) {
         const x = fx + step * i;
-        if (i > 0 && x > lx + laneW - r * 0.8) break;
+        if (i > 0 && x > lx + laneW - r * 0.8 + 0.5) break;
         const key = ensureLanternTexture(this, shape, line[i].c, largeSym, false);
         const img = this.add.image(x, cy, key)
           .setOrigin(0.5, LANTERN_TEX.originY)
@@ -959,12 +969,14 @@ export class GameScene extends Phaser.Scene {
     const fed = Math.max(0, init - left);
     const pct = init ? Math.min(1, fed / init) : 0;
     const y = this.layout.progressY;
-    this.fedLabel.setPosition(this.W / 2, y - 12).setVisible(true);
+    const pipsX = this.layout.pipsX;
+    const pipsW = this.layout.pipsW;
+    this.fedLabel.setPosition(pipsX, y - 12).setVisible(true);
     const n = 12;
-    const gap = Math.max(9, Math.min(24, (this.W - 110) / n));
+    const gap = Math.max(9, Math.min(24, (pipsW - 110) / n));
     let lit = 0;
     for (let i = 0; i < n; i++) {
-      const x = this.W / 2 + (i - (n - 1) / 2) * gap;
+      const x = pipsX + (i - (n - 1) / 2) * gap;
       const on = (i + 1) / n <= pct + 1e-9;
       if (on) lit++;
       if (on) { g.fillStyle(0xfff3c4, 0.35); g.fillCircle(x, y, 5.6); }

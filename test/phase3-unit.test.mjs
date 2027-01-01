@@ -194,9 +194,13 @@ test("layout: five mats (spare mat) still fit inside the mat band on phone and d
     const L = computeLayout({ W, H, cols: 6, rows: 7, matCount: 5, topInset, bottomInset });
     assert.equal(L.nMats, 5);
     assert.ok(L.slotW > 0 && L.matW >= 30);
-    const first = matSlotCenter(L, 0), last = matSlotCenter(L, 4);
-    assert.ok(first[0] - L.slotW / 2 >= -0.01, "first mat inside left edge");
-    assert.ok(last[0] + L.slotW / 2 <= W + 0.01, "last mat inside right edge");
+    for (let i = 0; i < 5; i++) {
+      const [cx, cy] = matSlotCenter(L, i);
+      assert.ok(cx - L.matW / 2 >= -0.01, "mat " + i + " inside left edge");
+      assert.ok(cx + L.matW / 2 <= W + 0.01, "mat " + i + " inside right edge");
+      assert.ok(cy - L.matH / 2 >= L.matBand.y - 0.01, "mat " + i + " clears band top");
+      assert.ok(cy + L.matH / 2 <= H - bottomInset + 1, "mat " + i + " stays above dock");
+    }
     assert.ok(L.matBand.y >= 0 && L.matBand.y + L.matBand.h <= H - bottomInset + 1);
     assert.ok(L.progressY > L.matY + L.matH / 2 && L.progressY < H);
   }

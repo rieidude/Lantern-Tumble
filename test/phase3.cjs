@@ -224,7 +224,16 @@ async function scenarioA(browser) {
   }, null, { timeout: 15000 });
   const spare = await page.evaluate(() => {
     const s = window.__session, sc = window.__scene, L = sc.layout;
-    const last = L.rowX + L.slotW * 5;
+    const cols = L.matCols || L.nMats;
+    let fits = true;
+    for (let i = 0; i < L.nMats; i++) {
+      const row = Math.floor(i / cols), col = i % cols;
+      const count = Math.min(cols, L.nMats - row * cols);
+      const cx = L.gridCenterX + (col - (count - 1) / 2) * L.slotW;
+      const cy = L.matY + row * (L.matRowPitch || 0);
+      if (cx - L.matW / 2 < -0.01 || cx + L.matW / 2 > sc.W + 0.01 ||
+          cy - L.matH / 2 < L.matBand.y - 0.01 || cy + L.matH / 2 > L.matBand.y + L.matBand.h + 0.01) fits = false;
+    }
     return {
       mats: s.state.mats.length, layoutNMats: L.nMats, viewMats: sc.views.mats.length,
       spare: s.save.helpers.spare, helpersUsed: s.helpersUsed, spareUsed: s.spareUsed,
@@ -233,7 +242,7 @@ async function scenarioA(browser) {
       toast: document.getElementById("toast").textContent,
       aria: document.getElementById("ariaLive").textContent,
       spareMats: sc.motion.counts.spareMats,
-      fits: L.rowX >= -0.01 && last <= sc.W + 0.01,
+      fits,
       status: s.state.status,
     };
   });

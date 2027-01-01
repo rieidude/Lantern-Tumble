@@ -78,7 +78,7 @@ All art can start **procedural** (Phaser Graphics `generateTexture` at 2× resol
 ```
   index.html                 # import map (phaser -> vendor), screens + game shell + DOM HUD
   styles.css
-  sw.js                      # versioned service worker cache + SKIP_WAITING (VERSION lantern-tumble-v2-2)
+  sw.js                      # versioned service worker cache + SKIP_WAITING (VERSION lantern-tumble-v2-3)
   manifest.webmanifest       # installable PWA metadata + icons
   icon.svg, icon-192.png, icon-512.png, icon-maskable-512.png,
   favicon-32.png, apple-touch-icon.png, panda.png
@@ -113,7 +113,7 @@ All art can start **procedural** (Phaser Graphics `generateTexture` at 2× resol
     platform/pwa.js          # install prompt, SW registration, update button
   test/
     engine.test.mjs          # 15 node:test cases (legacy self-tests 1–13 + save/economy/fallback)
-    layout.test.mjs          # 7 node:test cases for hex/layout maths incl. legacy DIRS quirks
+    layout.test.mjs          # 8 node:test cases for stack/rail layout + hex layout maths incl. legacy DIRS quirks
     phase3-unit.test.mjs     # 4 node:test cases (audio synth, economy helpers, 5-mat layout)
     phase4-unit.test.mjs     # 7 node:test cases (catalogue/exchange/buy/equip/map, manifest+SW CORE, PWA)
     parity.test.mjs          # 4 node:test cases — frozen 100-level legacy parity
@@ -323,9 +323,9 @@ The v2 build is at the repo root (no `v2/` directory any more).
 - `src/render/layout.js`, `palettes.js`, `textures.js`, `motion.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker (incl. white FX sprites and versioned custom panda textures), the `MotionDirector` (hops, lantern pops, lane refills, pip pulse, rejects, reveal/gate, helper whistle/spare/hint FX, event audio, win cascade, reduced path, counters) and the live Phaser `GameScene` (11 layers, scenery, river lanes with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, DPR-aware resize, pointer + keyboard input, `H` hint / `R` restart).
 - `src/main.js`, `src/ui/model.js`, `previews.js`, `screens.js` — app shell with title/map/shop/settings/how screens, game screen with DOM HUD, helper dock, mode bar, dock hint, toast, tooltip, restart, win, stuck, pause and reset dialogs, aria live, loading overlay; default title boot plus `?level=N` and `?mode=nightly|endless` deep links; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`, `window.__audio`.
 - `src/platform/pwa.js` — install prompt, iOS hint, service worker registration, waiting/installed update detection and `SKIP_WAITING` + reload.
-- `sw.js` — versioned precache `lantern-tumble-v2-1` covering every runtime file incl. all `src/**` modules and vendor Phaser, `Promise.allSettled` install, `SKIP_WAITING`, old-cache cleanup + `clients.claim()`, network-first navigation, cache-first assets. `manifest.webmanifest` — standalone/portrait/theme metadata + icons.
+- `sw.js` — versioned precache `lantern-tumble-v2-3` covering every runtime file incl. all `src/**` modules and vendor Phaser, `Promise.allSettled` install, `SKIP_WAITING`, old-cache cleanup + `clients.claim()`, network-first navigation, cache-first assets. `manifest.webmanifest` — standalone/portrait/theme metadata + icons.
 - `test/engine.test.mjs` — 15/15 pass.
-- `test/layout.test.mjs` — 7/7 pass.
+- `test/layout.test.mjs` — 8/8 pass.
 - `test/phase3-unit.test.mjs` — 4 tests: fake AudioContext buses/settings/SFX/music, economy helpers, 5-mat layout fit.
 - `test/phase4-unit.test.mjs` — 7 tests: catalogue/prices/statuses, exchange, buy/equip, baseline ownership, map unlock/current/stars, manifest+icons+SW CORE coverage, PWA install/update plumbing.
 - `test/parity.test.mjs` — 4 tests: 100-level frozen legacy fixture coverage, byte-identical state+solution, stored solutions replay to wins, lantern totals = mat capacities.

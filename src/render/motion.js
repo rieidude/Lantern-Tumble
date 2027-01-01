@@ -817,10 +817,10 @@ export class MotionDirector {
     const scene = this.scene, L = scene.layout;
     if (scene.reducedMotion() || !L) return;
     const n = 12;
-    const gap = Math.max(9, Math.min(24, (scene.W - 110) / n));
+    const gap = Math.max(9, Math.min(24, (L.pipsW - 110) / n));
     const y = L.progressY;
     for (let i = Math.max(0, from); i < Math.min(n, to); i++) {
-      const x = scene.W / 2 + (i - (n - 1) / 2) * gap;
+      const x = L.pipsX + (i - (n - 1) / 2) * gap;
       const delay = (i - Math.max(0, from)) * 45;
       this.fxRing(x, y, 18, 0xffe08a, { duration: 300, delay, alpha: 0.9 });
       this.fxStar(x, y, 15, 0xfff2b8, { four: true, dy: -12, delay, inDur: 120, outDur: 280 });
@@ -989,7 +989,7 @@ export class MotionDirector {
       this.schedule(60, finish);
       return;
     }
-    const cx = scene.W / 2, cy = L.river.y + L.river.h / 2;
+    const cx = L.river.x + L.river.w / 2, cy = L.river.y + L.river.h / 2;
     const span = Math.max(scene.W, scene.H);
     this.fxRing(cx, cy, span * 0.9, 0xffe9a8, { duration: 520, alpha: 0.55, to: 1.5 });
     this.fxRing(cx, cy, span * 0.5, 0xfff6dc, { duration: 420, delay: 60, alpha: 0.65, to: 1.35 });
@@ -1060,11 +1060,11 @@ export class MotionDirector {
     const nMats = Math.max(1, L.nMats);
     for (let i = 0; i < nMats; i++) {
       this.schedule(260 + i * 105, () => {
-        const cx = L.rowX + L.slotW * (i + 0.5);
-        this.fxRing(cx, L.matY, L.matW * 0.95, 0xffd166, { duration: 380, alpha: 0.9 });
-        this.fxRing(cx, L.matY, L.matW * 1.25, 0xffe9a8, { duration: 470, alpha: 0.7 });
-        this.fxStar(cx, L.matY - L.matH * 0.3, 20, 0xfff2b8, { dy: -22, inDur: 140, outDur: 420 });
-        this.starsAt(cx, L.matY, 10);
+        const [cx, cy] = matSlotCenter(L, i);
+        this.fxRing(cx, cy, L.matW * 0.95, 0xffd166, { duration: 380, alpha: 0.9 });
+        this.fxRing(cx, cy, L.matW * 1.25, 0xffe9a8, { duration: 470, alpha: 0.7 });
+        this.fxStar(cx, cy - L.matH * 0.3, 20, 0xfff2b8, { dy: -22, inDur: 140, outDur: 420 });
+        this.starsAt(cx, cy, 10);
         cascade.rings += 2; cascade.stars += 11;
         this.counts.winRings += 2; this.counts.winStars += 11;
       });
