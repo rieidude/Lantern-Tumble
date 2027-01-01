@@ -1,5 +1,5 @@
 /* Lantern Tumble v2 service worker: versioned cache, tolerant of missing optional files. */
-const VERSION = "lantern-tumble-v2-3";
+const VERSION = "lantern-tumble-v2-4";
 const CORE = [
   "./", "./index.html", "./styles.css", "./manifest.webmanifest",
   "./icon.svg", "./favicon-32.png", "./icon-192.png", "./icon-512.png",

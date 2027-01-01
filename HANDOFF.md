@@ -13,10 +13,18 @@
 > a frozen 100-level parity fixture). Screens, dialogs and the HUD stay
 > semantic DOM.
 >
-> **Verification:** `npm test` 37/37 node tests, plus browser suites —
-> smoke 15, phase1 69, phase2 49, phase3 64, phase4 88, phase5 43,
+> **Verification:** `npm test` 42/42 node tests, plus browser suites —
+> smoke 15, phase1 69, phase2 49, phase3 64, phase4 106, phase5 43,
 > e2e 56, nightly 17, persist 3, mobile 20, sw-update 9 — and playtest
 > 100/100 solvable. See §12 for commands.
+>
+> **v2 adjustments — the journey gate.** The journey is now strictly
+> sequential: the player can only open the level they have reached, and a
+> level they cannot finish can be **skipped for 50 coins**. The rule, the
+> plan and the phase log are in
+> [`PROGRESS_GATE_PLAN.md`](PROGRESS_GATE_PLAN.md); §7, §7a and §11
+> describe the behaviour. The rules engine, the generator and the 100 levels
+> are untouched — the frozen legacy parity fixture still passes.
 >
 > **Read this first.** The game is a static site rooted at this folder:
 > `index.html` + `styles.css` + `sw.js` + `manifest.webmanifest` + `src/**`
@@ -99,6 +107,7 @@ painted over it). The file is only requested when the toggle is on.
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `RECODE_PLAN.md` | v2 recode plan, phase history, audit findings and verification record. | Yes (dev) |
+| `PROGRESS_GATE_PLAN.md` | The journey-gate + level-skip adjustment: the rule, the phases, the balance review and the phase log. | Yes (dev) |
 | `package.json` | Scripts (`npm test`, `npm run serve`, suite runners) + pinned `phaser@4.3.0` provenance. Not needed to run. | No (dev) |
 | `test/` | Node tests (`*.test.mjs`), Playwright suites (`*.cjs`), `playtest.mjs`, `fixtures/legacy-levels.json`. | No (dev) |
 | `download*.png`, `patch.py` | Source artwork and an old patch script from earlier sessions. No effect on the game. Kept on purpose — do not delete. | No (kept) |
@@ -188,6 +197,9 @@ dialogs `winDlg`, `stuckDlg`, `pauseDlg`, `restartDlg`, `resetDlg`,
 `stuckRestart`, `stuckClose`, `restartYes`, `restartNo`, `tooltipOk`,
 `btnReset`, `resetYes`, `resetNo`, `btnPrevLevel`, `btnNextLevel`,
 `modeJourney`, `modeNightly`, `modeEndless`.
+**Skip level:** dialog `skipDlg` (`skipTitle`, `skipMsg`, `skipYes`,
+`skipNo`) plus the entry points `pauseSkip`, `stuckSkip` and the map panel
+`mapSkipPanel` (`mapSkipLevel`, `mapSkipText`, `mapSkip`).
 **Settings checkboxes:** `setMusic`, `setSound`, `setVibe`, `setConfirm`,
 `setSymbols`, `setMotion`, `setCustomPanda`.
 **HUD / other IDs:** `levelLabel`, `placeLabel`, `hudLeft`, `hudMats`,
@@ -373,6 +385,7 @@ SAVE = {
   streak: 0, lastNightly: "YYYY-M-D",
   seenTips: { [kind]: true },
   current: { mode, level, moves: [...] },   // the journey position (auto-save)
+  skipped: { [level]: true },   // journey levels bought past for 50 coins
   endlessBest: 0
 }
 ```
@@ -451,6 +464,25 @@ told so and nothing is charged. The cost only applies once a move has been
 made — before that there is nothing to restart. Every restart entry point
 (`btnRestart`, `pauseRestart`, `stuckRestart`, `winReplay`) goes
 through `requestRestart()`.
+
+**Skipping a level — 50 coins** (`SKIP_COST` in `src/engine/economy.js`).
+A level that blocks the journey can be bought past: the player pays 50
+coins, the level is remembered in `SAVE.skipped`, the frontier moves on by
+one and the next level opens immediately. The charge is never silent — the
+`skipDlg` confirm dialog asks first, and a player who cannot afford it is
+told so and nothing is charged. A skipped level is **not** a cleared level:
+no stars, no bamboo, and it can still be played later (and then pays the
+full reward). The skip is on offer from three places: the journey map
+("stuck?" panel), the pause menu and the stuck dialog — the last two only
+while the player is standing on the level that blocks the journey.
+
+**Why 50 coins** (the price was reviewed against the economy — see
+`PROGRESS_GATE_PLAN.md` §7). A full playthrough earns 930 bamboo = **93
+coins**, and 105 coins is the most a player can ever hold. At 500 the skip
+was *unreachable* — 5.4 playthroughs, 4.8× the lifetime ceiling. At 50 it
+is affordable from around level 27, costs twice the 25-coin restart, and
+stays a real sacrifice: at most two skips are ever affordable in a
+lifetime. A unit test guards the band.
 
 **The numbers:** a full 100-level playthrough is worth ~830 bamboo of base
 reward plus ~100 bamboo of luck ≈ **930 bamboo ≈ 93 coins**, against
@@ -638,6 +670,19 @@ after the player switched sound effects off.
 - **Journey:** `loadLevel(level, "journey")`. Winning sets
   `SAVE.unlocked = max(unlocked, level + 1)`. The map shows 10 panels of 10
   nodes; locked nodes are disabled.
+- **The journey gate.** `SAVE.unlocked` is the **frontier** — the highest
+  journey level the player may open — and it only moves forward when a level
+  is cleared or skipped. A journey level L is therefore open iff
+  `L <= SAVE.unlocked`, and every level below the frontier has been
+  finished. The gate has a single choke point: `loadLevel()` in
+  `src/main.js`, so the map, the HUD arrows, the win dialog, the mode bar
+  and the `?level=N` deep link all obey it (a deep link to a locked level is
+  clamped to the frontier and says so). The HUD **next** arrow is enabled
+  only when `level + 1 <= frontier`; **prev** stays available, because a
+  finished level may be replayed. The map marks the frontier node "next up",
+  cleared nodes with their stars and bought-past nodes as *skipped*.
+  **Nightly** and **Endless** are not gated: they are separate ladders with
+  no level list to skip through.
 - **Nightly:** `loadLevel(dailyNumber(), "nightly")`. Winning once per calendar
   day updates `SAVE.streak`.
 - **Endless:** unlocked at level 21; the start level is
@@ -726,7 +771,7 @@ npm test      # node --test test/engine.test.mjs test/layout.test.mjs \
               #   test/parity.test.mjs
 ```
 
-**37/37 pass (~12 s):**
+**42/42 pass (~12 s):**
 
 - `test/engine.test.mjs` — 15 tests: legacy self-tests 1–13 ported to the pure
   engine (100 levels generate/win, determinism, lantern/capacity totals,
@@ -737,12 +782,15 @@ npm test      # node --test test/engine.test.mjs test/layout.test.mjs \
 - `test/layout.test.mjs` — 8 tests: layout fit across stack/rail compositions
   (incl. the 5-mat row), responsive sizing, mat slot grids, hex conversion,
   legacy `DIRS` angle quirks.
-- `test/phase3-unit.test.mjs` — 4 tests: audio synth buses/mute, economy
+- `test/phase3-unit.test.mjs` — 7 tests: audio synth buses/mute, economy
   helpers (`dailyNumber`, `journeyContinueLevel`, `endlessStart`,
-  `levelDone`, `starsFor`, `restartCharge`), 5-mat layout fit.
-- `test/phase4-unit.test.mjs` — 7 tests: 20-item shop catalogue/exchange/buy/
-  equip/map model, manifest + SW `CORE` coverage (asserts every
-  `src/**/*.js` is precached and `VERSION` matches
+  `levelDone`, `starsFor`, `restartCharge`), the journey gate
+  (`journeyFrontier`, `levelOpen`), the level skip (`skipStatus`,
+  `skipCost`, `skipLevel`, `SKIP_COST`) and the `SAVE.skipped` round
+  trip, 5-mat layout fit.
+- `test/phase4-unit.test.mjs` — 8 tests: 20-item shop catalogue/exchange/buy/
+  equip/map model (cleared / skipped / frontier nodes), manifest + SW `CORE`
+  coverage (asserts every `src/**/*.js` is precached and `VERSION` matches
   `lantern-tumble-v2-\d+`), PWA plumbing with a fake env.
 - `test/parity.test.mjs` — 4 tests against `test/fixtures/legacy-levels.json`
   (100 levels): fixture covers 1–100; v2 `findLevel` produces byte-identical
@@ -766,7 +814,7 @@ node test/smoke.cjs       # 15/15  boot, Phaser 4.3 WebGL, worker, level 1, laye
 node test/phase1.cjs      # 69/69  renderer, input, previews, dialogs, DPR2, phone, cosmetics, complex levels
 node test/phase2.cjs      # 49/49  motion/FX director, reveals/gates, win cascade, reduced motion, resize
 node test/phase3.cjs      # 64/64  helpers, hint, tooltips, modes, restart, autosave, audio
-node test/phase4.cjs      # 88/88  title, map, shop, settings, dialogs, custom panda, PWA/offline, phone
+node test/phase4.cjs      # 106/106 title, map, shop, settings, dialogs, custom panda, PWA/offline, phone, journey gate + level skip
 node test/phase5.cjs      # 43/43  perf budget + a11y audit (see below)
 node test/e2e.cjs         # 56/56  full port of legacy playwright-e2e.js (see below)
 node test/nightly.cjs     # 17/17  plays tonight's nightly to a win by tapping (see below)
@@ -1097,7 +1145,7 @@ These four were live bugs reported from play:
 2. **The misty-reveal threshold is `> 4`** and now lives in one place (`src/engine/generator.js`); the renderer no longer duplicates it.
 3. **Phaser 4 camera-wide external filters** (`cameras.main.filters.external.*`) blank the scene under headless Chromium + SwiftShader. Avoid them; use drawn overlays and per-object effects (object-level internal glow works).
 4. **`endlessBest` semantics:** `winNext` in endless goes to `G.level + 1` regardless of best; the boot formula is a restart heuristic, not a true "continue". The endless run is not resumable at all — only the journey writes `SAVE.current` (§11), so leaving an endless run and coming back drops you on the journey.
-5. **Service worker versioning:** bump `VERSION` in `sw.js` whenever any shipped runtime file changes, or returning players get the stale cache. Current: `lantern-tumble-v2-3`. `test/phase4-unit.test.mjs` enforces the `lantern-tumble-v2-\d+` pattern and that every `src/**/*.js` is in `CORE`; `test/sw-update.cjs` exercises the update button.
+5. **Service worker versioning:** bump `VERSION` in `sw.js` whenever any shipped runtime file changes, or returning players get the stale cache. Current: `lantern-tumble-v2-4`. `test/phase4-unit.test.mjs` enforces the `lantern-tumble-v2-\d+` pattern and that every `src/**/*.js` is in `CORE`; `test/sw-update.cjs` exercises the update button.
 6. **No CI.** Verification is manual: `npm test` plus the browser suites and playtest in §12. Playwright is installed outside the repo here (`NODE_PATH=/tmp/pwrun/node_modules`); browser suites accept `GAME_URL` (default `http://localhost:8123/`).
 7. **The generator is playtest-tuned, but the targets are hand-picked.** `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `node test/playtest.mjs 1 100 24` after changing them and compare the band table. The careful bot models a *good* player; the careless bot (still winning ~59 % of late levels) is a stress metric, not a target. **Any change to generator RNG call order breaks the frozen legacy parity fixture** (`test/parity.test.mjs`) — raise it as a deliberate, save-compatible decision.
 8. **Headless performance numbers are synthetic.** Under SwiftShader the browser renders ~10 fps; `test/phase5.cjs` therefore measures JS proxies (bundle gzip, genMs, rebuild, preview sync, synthetic pointer→animation-start latency, DPR cap) rather than claiming real 60 fps. The physical-device 60 fps check is done (iPhone: 60.1 fps avg on level 70, p95 17 ms, 0 frames > 33 ms during moves — §12/§16); re-run it on new hardware when available.
@@ -1148,12 +1196,12 @@ Add markup to `index.html` with stable IDs, wire it in `src/main.js` / `src/ui/s
 
 ## 16. Release checklist
 
-- [x] `npm test` — 37/37 node tests pass (~12 s), incl. 100/100 frozen legacy parity.
+- [x] `npm test` — 42/42 node tests pass (~12 s), incl. 100/100 frozen legacy parity.
 - [x] `node test/smoke.cjs` — 15/15.
 - [x] `node test/phase1.cjs` — 69/69.
 - [x] `node test/phase2.cjs` — 49/49.
 - [x] `node test/phase3.cjs` — 64/64.
-- [x] `node test/phase4.cjs` — 88/88.
+- [x] `node test/phase4.cjs` — 106/106.
 - [x] `node test/phase5.cjs` — 43/43 perf + a11y audit (initial transfer 513.0 KB gzip ≤ 600 KB; worst contrast 6.32:1; touch targets ≥ 44 px).
 - [x] `node test/e2e.cjs` — 56/56, no page errors.
 - [x] `node test/nightly.cjs` — 17/17, no page errors (nightly won by tapping).

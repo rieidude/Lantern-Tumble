@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { AudioSystem } from "../src/audio/AudioSys.js";
 import {
   dailyNumber, journeyContinueLevel, endlessStart, starsFor, restartCharge, levelDone,
+  journeyFrontier, levelOpen, isSkipped, skipStatus, skipCost, skipLevel, SKIP_COST,
+  bambooReward, RESTART_COST,
 } from "../src/engine/economy.js";
+import { defaultSave, sanitizeSave } from "../src/state/save.js";
 import { computeLayout, matSlotCenter } from "../src/render/layout.js";
 
 class FakeParam {
@@ -187,6 +190,72 @@ test("economy: dailyNumber, journeyContinueLevel, endlessStart, levelDone, stars
   assert.equal(restartCharge(save, { mode: "journey", level: 2, moves: 0 }), 0, "no moves yet is free");
   assert.equal(restartCharge(save, { mode: "journey", level: 2, moves: 1 }), 25);
   assert.equal(restartCharge(save, { mode: "nightly", level: 31, moves: 1 }, new Date(2025, 3, 1)), 0);
+});
+
+test("journey gate: only levels at or below the frontier are open", () => {
+  const save = { unlocked: 5, coins: 600, stars: { 1: 3, 2: 2 }, skipped: {} };
+  assert.equal(journeyFrontier(save), 5);
+  assert.equal(levelOpen(save, 1), true);
+  assert.equal(levelOpen(save, 5), true);
+  assert.equal(levelOpen(save, 6), false, "a level above the frontier is never open");
+  assert.equal(levelOpen(save, 0), false);
+  assert.equal(levelOpen(save, 999), false);
+  assert.equal(journeyFrontier({}), 1);
+  assert.equal(journeyFrontier({ unlocked: 0 }), 1);
+  assert.equal(journeyFrontier({ unlocked: 500 }), 100);
+  assert.equal(journeyFrontier({ unlocked: "x" }), 1);
+});
+
+test("skipping a level costs 50 coins, opens the next one and is remembered", () => {
+  assert.equal(SKIP_COST, 50);
+  const save = {
+    unlocked: 5, coins: 200, stars: { 1: 3 }, skipped: {},
+    current: { mode: "journey", level: 5, moves: [] },
+  };
+  assert.equal(skipCost(save, 5), 50);
+  assert.equal(skipStatus(save, 5).ok, true);
+  assert.equal(skipCost(save, 4), 0, "only the level that blocks the journey can be skipped");
+  assert.equal(skipStatus(save, 4).reason, "notFrontier");
+
+  const poor = { ...save, coins: 20 };
+  assert.equal(skipStatus(poor, 5).reason, "coins");
+  assert.equal(skipLevel(poor, 5).ok, false);
+  assert.equal(poor.coins, 20, "a refused skip never charges");
+
+  const res = skipLevel(save, 5);
+  assert.equal(res.ok, true);
+  assert.equal(res.cost, 50);
+  assert.equal(res.next, 6);
+  assert.equal(save.coins, 150, "the coins leave the wallet");
+  assert.equal(save.unlocked, 6, "the frontier moves past the skipped level");
+  assert.equal(save.skipped[5], true);
+  assert.equal(save.current.level, 6);
+  assert.equal(save.current.moves.length, 0);
+  assert.equal(isSkipped(save, 5), true);
+  assert.equal(levelOpen(save, 6), true);
+  assert.equal(levelOpen(save, 7), false);
+
+  assert.equal(skipStatus(save, 5).ok, false, "a level cannot be skipped twice");
+  const cleared = { unlocked: 6, coins: 600, stars: { 6: 3 }, skipped: {} };
+  assert.equal(skipStatus(cleared, 6).reason, "cleared");
+});
+
+test("the skip price stays reachable inside one playthrough and is not trivial", () => {
+  let bamboo = 0;
+  for (let l = 1; l <= 100; l++) bamboo += bambooReward(l, false);
+  const lifetimeCoins = bamboo / 10;   // 93 coins for a full playthrough
+  assert.ok(SKIP_COST <= lifetimeCoins,
+    "a skip must be affordable within one playthrough (" + SKIP_COST + " > " + lifetimeCoins + ")");
+  assert.ok(SKIP_COST >= RESTART_COST * 2, "a skip must cost at least twice a restart");
+  assert.ok(SKIP_COST <= lifetimeCoins * 0.75, "a skip must stay a real sacrifice");
+});
+
+test("the skipped map survives a save round trip and rejects junk", () => {
+  const save = sanitizeSave({ ...defaultSave(), skipped: { 3: true, 0: true, 101: true, x: true } });
+  assert.deepEqual(save.skipped, { 3: true });
+  assert.equal(typeof sanitizeSave(null).skipped, "object");
+  assert.equal(typeof sanitizeSave({ skipped: "nope" }).skipped, "object");
+  assert.deepEqual(sanitizeSave({ skipped: { 3: true } }).skipped, { 3: true });
 });
 
 test("layout: five mats (spare mat) still fit inside the mat band on phone and desktop", () => {

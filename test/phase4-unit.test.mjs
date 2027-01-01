@@ -222,6 +222,26 @@ test("map model: 10 places × 10 levels with unlock/current/stars/locked states"
   assert.equal(none[0].nodes[0].unlocked, true);
 });
 
+test("map model: cleared, skipped and frontier levels are told apart", () => {
+  const save = fixture({
+    unlocked: 5, stars: { 1: 3, 2: 1 }, skipped: { 3: true },
+    current: { mode: "journey", level: 5, moves: [] },
+  });
+  const nodes = mapModel(save).flatMap((p) => p.nodes);
+  assert.equal(nodes[0].cleared, true, "level 1 has stars");
+  assert.equal(nodes[0].skipped, false);
+  assert.equal(nodes[2].cleared, false);
+  assert.equal(nodes[2].skipped, true, "level 3 was bought past");
+  assert.equal(nodes[3].skipped, false);
+  assert.equal(nodes[4].frontier, true, "level 5 is the level that blocks the journey");
+  assert.equal(nodes[4].cleared, false);
+  assert.equal(nodes[5].locked, true, "level 6 is not open yet");
+  assert.equal(nodes.filter((n) => n.frontier).length, 1);
+  assert.equal(nodes.filter((n) => n.cleared).length, 2);
+  assert.equal(nodes.filter((n) => n.skipped).length, 1);
+  assert.equal(nodes.filter((n) => n.unlocked).length, 5);
+});
+
 test("manifest, icons and service worker CORE cover the v2 runtime", () => {
   const manifestPath = path.join(ROOT, "manifest.webmanifest");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));

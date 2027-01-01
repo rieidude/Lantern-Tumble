@@ -326,8 +326,8 @@ async function a11ySuite(browser) {
     base.screens.length === 6 && base.screens.every((s) => s.label.trim().length > 0),
     JSON.stringify(base.screens));
   check("A: the title screen has one h1 naming the game", base.h1.length === 1 && /lantern tumble/i.test(base.h1[0]), JSON.stringify(base.h1));
-  check("A: all 6 modal dialogs use role=dialog + aria-modal + existing aria-labelledby",
-    base.modals.length === 6 && base.modals.every((m) => m.role === "dialog" && m.modal === "true" &&
+  check("A: all 7 modal dialogs use role=dialog + aria-modal + existing aria-labelledby",
+    base.modals.length === 7 && base.modals.every((m) => m.role === "dialog" && m.modal === "true" &&
       m.labelledby && m.labelText.length > 0 && m.hidden === true && m.buttons >= 1),
     JSON.stringify(base.modals));
   check("A: all 7 settings checkboxes have visible text labels",
@@ -471,8 +471,8 @@ async function a11ySuite(browser) {
   check("A: every canvas is either aria-hidden or role=img with a label",
     finalAudit.canvases >= 24 && finalAudit.badCanvases.length === 0,
     JSON.stringify({ canvases: finalAudit.canvases, bad: finalAudit.badCanvases }));
-  check("A: all 6 modals keep valid dialog semantics after rendering",
-    finalAudit.modals === 6 && finalAudit.badModals.length === 0, JSON.stringify(finalAudit.badModals));
+  check("A: all 7 modals keep valid dialog semantics after rendering",
+    finalAudit.modals === 7 && finalAudit.badModals.length === 0, JSON.stringify(finalAudit.badModals));
   check("A: the Phaser game board canvas carries a role and accessible name",
     finalAudit.hasGameBoard === true && /game board/i.test(finalAudit.gameBoardLabel || ""), finalAudit.gameBoardLabel);
   check("A: ids stay unique after map/shop rendering", finalAudit.dupIds.length === 0, finalAudit.dupIds.join(","));

@@ -4,6 +4,15 @@
 export const BAMBOO_BLOCKS = [25, 21, 18, 15, 13, 11, 9, 8, 7, 6, 5, 4, 3, 3, 3, 3, 3, 3, 3, 3];
 export const LUCKY_BAMBOO = 10, LUCKY_ODDS = 0.15, RESTART_COST = 25;
 
+/* Skipping a journey level is a purchase: 50 coins open the level after it
+   (PROGRESS_GATE_PLAN.md §2 and §8).
+   50 is the balance: a full playthrough earns 93 coins (105 including the
+   starting bamboo), so a skip is reachable from around level 27 onwards,
+   costs twice a restart (25) and stays a real sacrifice - at most two skips
+   are ever affordable. A price of 100+ would be unreachable: no player can
+   ever hold more than 105 coins. */
+export const SKIP_COST = 50;
+
 export function bambooBase(level) {
   const b = Math.floor((level - 1) / 5);
   return BAMBOO_BLOCKS[b >= 0 && b < BAMBOO_BLOCKS.length ? b : BAMBOO_BLOCKS.length - 1] || 3;
@@ -44,7 +53,7 @@ export function todayKey(d = new Date()) {
 }
 
 export function levelDone(save, mode, level, now = new Date()) {
-  if (mode === "journey") return (save.stars[level] || 0) > 0;
+  if (mode === "journey") return ((save && save.stars && save.stars[level]) || 0) > 0;
   if (mode === "nightly") return save.lastNightly === todayKey(now);
   return level > 0 && level <= (save.endlessBest || 0);
 }
@@ -80,4 +89,62 @@ export function journeyContinueLevel(save) {
    through the 80 levels from 21 to 100. */
 export function endlessStart(save) {
   return Math.min(100, 21 + (((save && save.endlessBest) || 0) % 80));
+}
+
+/* ======================= the journey gate =======================
+
+   SAVE.unlocked is the frontier: the highest journey level the player may
+   open. It only moves forward when a level is cleared (main.js -> showWin) or
+   skipped (skipLevel below), so a level above the frontier can never be
+   reached - not from the map, not from the HUD arrows and not from a deep
+   link. Everything below the frontier has been finished (cleared or skipped). */
+
+export function journeyFrontier(save) {
+  const n = Number(save && save.unlocked);
+  if (!isFinite(n)) return 1;
+  return Math.max(1, Math.min(100, Math.floor(n)));
+}
+
+/* Is this journey level open to the player? */
+export function levelOpen(save, level) {
+  const l = Math.floor(Number(level) || 0);
+  return l >= 1 && l <= journeyFrontier(save);
+}
+
+/* Has this level been skipped (bought past) rather than played? */
+export function isSkipped(save, level) {
+  return !!(save && save.skipped && save.skipped[level]);
+}
+
+/* Why a level can or cannot be skipped right now. The frontier is the only
+   level worth skipping - it is the one blocking the journey. */
+export function skipStatus(save, level, now = new Date()) {
+  const l = Math.floor(Number(level) || 0);
+  if (l < 1 || l > 100) return { ok: false, reason: "invalid" };
+  if (l !== journeyFrontier(save)) return { ok: false, reason: "notFrontier" };
+  if (isSkipped(save, l)) return { ok: false, reason: "skipped" };
+  if (levelDone(save, "journey", l, now)) return { ok: false, reason: "cleared" };
+  if (((save && save.coins) || 0) < SKIP_COST) return { ok: false, reason: "coins" };
+  return { ok: true, reason: "ok", cost: SKIP_COST };
+}
+
+/* What a skip would cost right now, or 0 when it is not possible. */
+export function skipCost(save, level, now = new Date()) {
+  const st = skipStatus(save, level, now);
+  return st.ok ? st.cost : 0;
+}
+
+/* Buy the skip: charge the coins, mark the level skipped and open the level
+   after it. A skipped level is NOT a cleared level - no stars, no bamboo, and
+   it can still be replayed later for the full reward. */
+export function skipLevel(save, level, now = new Date()) {
+  const st = skipStatus(save, level, now);
+  if (!st.ok) return { ok: false, reason: st.reason, cost: SKIP_COST };
+  save.coins = (save.coins || 0) - SKIP_COST;
+  if (!save.skipped || typeof save.skipped !== "object") save.skipped = {};
+  save.skipped[level] = true;
+  const next = Math.min(100, level + 1);
+  save.unlocked = Math.max(journeyFrontier(save), next);
+  save.current = { mode: "journey", level: next, moves: [] };
+  return { ok: true, cost: SKIP_COST, level, next };
 }

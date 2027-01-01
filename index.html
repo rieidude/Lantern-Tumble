@@ -60,6 +60,11 @@
       <div class="screen-title">Journey - 10 places</div>
       <span class="badge coinBadge"><span class="coin"></span> <span id="coinMap">0</span></span>
     </div>
+    <div id="mapSkipPanel" class="panel map-skip" hidden>
+      <h2>Stuck on level <span id="mapSkipLevel">1</span>?</h2>
+      <p id="mapSkipText"></p>
+      <button id="mapSkip" class="btn ghost" type="button">Skip level</button>
+    </div>
     <div id="placeList" class="scroll"></div>
   </section>
 
@@ -204,7 +209,7 @@
         <h2>Bamboo and coins</h2>
         <p>Every level you clear pays <b>bamboo</b>. The shop takes <b>coins</b>, and the shop's Exchange panel turns bamboo into coins at <b>10 bamboo = 1 coin</b>. Buying the whole catalogue takes well over one playthrough, so choose what matters to you first.</p>
         <h2>Stuck?</h2>
-        <p>If every mat is busy and the next lantern matches none of them, nothing can move. Undo a move, add a spare mat, or restart the level.</p>
+        <p>If every mat is busy and the next lantern matches none of them, nothing can move. Undo a move, add a spare mat, or restart the level. If the level itself is the problem, you can <b>skip it for <span id="howSkipCost">50</span> coins</b> — the next level opens straight away.</p>
         <p class="tag">Keyboard: arrow keys pick a troupe, Enter sends it, U undoes, H hints, P pauses, Esc clears or closes a dialog.</p>
         <div class="menu-row"><button id="howGotIt" class="btn primary" type="button">Got it - let's play</button></div>
       </div>
@@ -252,6 +257,7 @@
         <button id="stuckUndo" class="btn primary" type="button">Undo last move</button>
         <button id="stuckSpare" class="btn ghost" type="button">Spare mat</button>
         <button id="stuckRestart" class="btn ghost" type="button">Restart level</button>
+        <button id="stuckSkip" class="btn ghost" type="button" hidden>Skip level</button>
         <button id="stuckClose" class="btn ghost" type="button">Keep looking</button>
       </div>
     </section>
@@ -269,6 +275,18 @@
     </section>
   </div>
 
+  <div id="skipDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="skipTitle" hidden>
+    <section class="sheet">
+      <p class="eyebrow">Skip level</p>
+      <h2 id="skipTitle">Skip this level?</h2>
+      <p id="skipMsg" class="sheet-text"></p>
+      <div class="actions">
+        <button id="skipYes" class="btn primary" type="button">Skip level</button>
+        <button id="skipNo" class="btn ghost" type="button">Keep playing</button>
+      </div>
+    </section>
+  </div>
+
   <div id="pauseDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
     <section class="sheet">
       <p class="eyebrow">Take a breath</p>
@@ -280,6 +298,7 @@
           <button id="pauseRestart" class="btn ghost" type="button">Restart</button>
           <button id="pauseHow" class="btn ghost" type="button">How to play</button>
         </div>
+        <button id="pauseSkip" class="btn ghost" type="button" hidden>Skip level</button>
         <button id="pauseQuit" class="btn ghost" type="button">Quit to title</button>
       </div>
     </section>

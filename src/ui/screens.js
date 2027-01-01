@@ -16,7 +16,7 @@ export function createScreens(opts = {}) {
   const {
     save, persist, app = {}, toast = () => {}, getScene,
     onPlay, onRestart, restartLabel, pauseInfo, onSettingChange, onSaveChanged,
-    onReset, onScreenChange,
+    onReset, onScreenChange, skipOffer, skipOfferMap, onSkip,
   } = opts;
 
   const $ = (id) => document.getElementById(id);
@@ -73,6 +73,57 @@ export function createScreens(opts = {}) {
   }
 
   /* ---------------- map ---------------- */
+
+  /* Why a skip is not on offer right now. */
+  function skipWhy(offer) {
+    if (!offer) return "";
+    if (offer.reason === "coins") {
+      return "Skipping costs " + offer.cost + " coins — you have " + offer.coins + ".";
+    }
+    if (offer.reason === "cleared") return "You already cleared level " + offer.level + ".";
+    if (offer.reason === "skipped") return "You already skipped level " + offer.level + ".";
+    return "Only the level that blocks your journey can be skipped.";
+  }
+
+  /* The map's "stuck?" panel: buying past the level that blocks the journey. */
+  function renderMapSkip() {
+    const panel = $("mapSkipPanel");
+    if (!panel) return;
+    const offer = typeof skipOfferMap === "function" ? skipOfferMap() : null;
+    if (!offer || !offer.level || offer.reason === "cleared" || offer.reason === "skipped") {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const lvl = $("mapSkipLevel");
+    if (lvl) lvl.textContent = String(offer.level);
+    const txt = $("mapSkipText");
+    if (txt) {
+      txt.textContent = offer.ok
+        ? "Stuck on level " + offer.level + "? Buy your way past it for " + offer.cost +
+          " coins and level " + Math.min(100, offer.level + 1) + " opens straight away. " +
+          "A skipped level pays no stars and no bamboo."
+        : skipWhy(offer);
+    }
+    const btn = $("mapSkip");
+    if (btn) {
+      btn.textContent = offer.label;
+      btn.disabled = !offer.ok;
+      btn.setAttribute("aria-label", offer.ok
+        ? "Skip level " + offer.level + " for " + offer.cost + " coins"
+        : "Skip level " + offer.level + " — " + skipWhy(offer));
+    }
+  }
+
+  /* The per-node label: locked, skipped, next up, stars or simply open. */
+  function nodeAria(node) {
+    if (node.locked) return " (locked)";
+    if (node.skipped) return ", skipped";
+    if (node.frontier) return ", next up";
+    if (node.stars) return ", " + node.stars + " stars";
+    return ", open";
+  }
+
   function renderMap() {
     const list = $("placeList");
     if (!list) return;
@@ -88,17 +139,18 @@ export function createScreens(opts = {}) {
       for (const node of place.nodes) {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "node" + (node.done ? " done" : " locked") + (node.current ? " current" : "");
+        b.className = "node" + (node.done ? " done" : " locked") +
+          (node.cleared ? " cleared" : "") + (node.skipped ? " skipped" : "") +
+          (node.frontier ? " next" : "") + (node.current ? " current" : "");
         b.disabled = node.locked;
         b.dataset.level = String(node.level);
-        b.setAttribute("aria-label", "Level " + node.level +
-          (node.locked ? " (locked)" : (node.stars ? ", " + node.stars + " stars" : "")));
+        b.setAttribute("aria-label", "Level " + node.level + nodeAria(node));
         const num = document.createElement("span");
         num.className = "node-num";
         num.textContent = String(node.level);
         const st = document.createElement("span");
         st.className = "st";
-        st.textContent = "★".repeat(node.stars);
+        st.textContent = node.skipped ? "—" : "★".repeat(node.stars);
         b.append(num, st);
         b.addEventListener("click", () => {
           if (!node.unlocked) return;
@@ -109,6 +161,7 @@ export function createScreens(opts = {}) {
       panel.append(h, grid);
       list.appendChild(panel);
     }
+    renderMapSkip();
   }
 
   function showMap() {
@@ -308,6 +361,20 @@ export function createScreens(opts = {}) {
     if (info) info.textContent = typeof pauseInfo === "function" ? pauseInfo() : "";
     const rb = $("pauseRestart");
     if (rb) rb.textContent = typeof restartLabel === "function" ? restartLabel() : "Restart";
+    /* The skip is only on offer while standing on the level that blocks the
+       journey. */
+    const sk = $("pauseSkip");
+    if (sk) {
+      const offer = typeof skipOffer === "function" ? skipOffer() : null;
+      if (offer && offer.level) {
+        sk.hidden = false;
+        sk.textContent = offer.label;
+        sk.disabled = !offer.ok;
+        sk.title = offer.ok ? "Buy your way past this level" : skipWhy(offer);
+      } else {
+        sk.hidden = true;
+      }
+    }
     showModal($("pauseDlg"));
     const resume = $("pauseResume");
     if (resume) resume.focus({ preventScroll: true });
@@ -333,6 +400,11 @@ export function createScreens(opts = {}) {
   bindButton("btnSettings", showSettings);
 
   bindButton("mapBack", showTitle);
+  bindButton("mapSkip", () => {
+    const offer = typeof skipOfferMap === "function" ? skipOfferMap() : null;
+    if (!offer || !offer.level) return;
+    if (onSkip) onSkip(offer.level, "map");
+  });
   bindButton("shopBack", () => showScreen(shopBackTo || "titleScreen"));
   bindButton("setBack", showTitle);
   bindButton("howBack", showTitle);

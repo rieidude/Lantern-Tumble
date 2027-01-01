@@ -29,7 +29,9 @@ Tap a troupe to tumble it. Keyboard: arrows / Tab move focus, Enter taps, U or C
 
 ## Modes
 
-- **Journey** — 100 levels across 10 places; progress auto-saves.
+- **Journey** — 100 levels across 10 places; progress auto-saves. The journey is
+  sequential: you can only open the level you have reached, and a level you
+  cannot finish can be **skipped for 50 coins**.
 - **Nightly** — one deterministic level per calendar day with a streak.
 - **Endless** — unlocked from level 21; difficulty starts from your best level.
 
@@ -50,7 +52,7 @@ On first load the service worker caches the game so it plays offline afterwards.
 No install is needed to run or ship the game. The Node unit tests run with the built-in runner:
 
 ```bash
-npm test          # 37 tests: engine, layout, phase3-unit, phase4-unit, parity (100-level fixture)
+npm test          # 42 tests: engine, layout, phase3-unit, phase4-unit, parity (100-level fixture)
 ```
 
 Browser suites use Playwright against a local server on port 8123:
@@ -62,4 +64,4 @@ node test/e2e.cjs        # also nightly.cjs, persist.cjs, mobile.cjs, sw-update.
 node test/playtest.mjs   # difficulty playtest (pure Node)
 ```
 
-See `HANDOFF.md` for architecture, the file inventory and the full test list, and `RECODE_PLAN.md` for the v2 recode plan and audit results.
+See `HANDOFF.md` for architecture, the file inventory and the full test list, `RECODE_PLAN.md` for the v2 recode plan and audit results, and `PROGRESS_GATE_PLAN.md` for the journey gate and the level skip.

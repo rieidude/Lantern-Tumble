@@ -4,6 +4,7 @@ import Phaser from "phaser";
 import {
   PLACES, startWorker, genLevel, dailyNumber, journeyContinueLevel, endlessStart,
   levelDone, restartCharge, starsFor, bambooReward, todayKey,
+  journeyFrontier, skipStatus, skipLevel, SKIP_COST,
 } from "./engine/index.js";
 import { createSaveStore } from "./state/save.js";
 import { ctx } from "./game/context.js";
@@ -31,11 +32,16 @@ const startMode = (() => {
 })();
 const qLevel = parseInt(params.get("level"), 10);
 const hasDeepLink = params.has("mode") || params.has("level");
-const startLevel = Number.isFinite(qLevel)
-  ? clampAnyLevel(qLevel, startMode)
+/* The journey is gated: only levels at or below the frontier are open
+   (PROGRESS_GATE_PLAN.md §2). A deep link cannot jump ahead of it. */
+const journeyCap = journeyFrontier(save);
+const requestedLevel = Number.isFinite(qLevel) ? clampAnyLevel(qLevel, startMode) : null;
+const startLevel = requestedLevel != null
+  ? (startMode === "journey" ? Math.min(journeyCap, requestedLevel) : requestedLevel)
   : (startMode === "nightly" ? dailyNumber()
     : startMode === "endless" ? endlessStart(save)
-      : journeyContinueLevel(save));
+      : Math.min(journeyCap, journeyContinueLevel(save)));
+const deepLinkClamped = startMode === "journey" && requestedLevel != null && requestedLevel > journeyCap;
 
 const session = new GameSession({ save, persist: () => store.save(save) });
 ctx.session = session;
@@ -72,10 +78,12 @@ const el = {
   winStars: $("winStars"), winNext: $("winNext"), winReplay: $("winReplay"),
   winMap: $("winMap"), winQuit: $("winQuit"),
   stuckDlg: $("stuckDlg"), stuckUndo: $("stuckUndo"), stuckSpare: $("stuckSpare"),
-  stuckRestart: $("stuckRestart"), stuckClose: $("stuckClose"),
+  stuckRestart: $("stuckRestart"), stuckClose: $("stuckClose"), stuckSkip: $("stuckSkip"),
+  skipDlg: $("skipDlg"), skipTitle: $("skipTitle"), skipMsg: $("skipMsg"),
+  skipYes: $("skipYes"), skipNo: $("skipNo"),
   restartDlg: $("restartDlg"), restartTitle: $("restartTitle"), restartMsg: $("restartMsg"),
   restartYes: $("restartYes"), restartNo: $("restartNo"),
-  pauseDlg: $("pauseDlg"), resetDlg: $("resetDlg"),
+  pauseDlg: $("pauseDlg"), resetDlg: $("resetDlg"), pauseSkip: $("pauseSkip"),
   loading: $("loading"),
 };
 
@@ -118,6 +126,8 @@ function hideDialogs() {
   hideModal(el.tooltip);
   hideModal(el.pauseDlg);
   hideModal(el.resetDlg);
+  hideModal(el.skipDlg);
+  skipTarget = 0;
 }
 
 function setLoading(on, text) {
@@ -181,7 +191,11 @@ function updateHud() {
 
   const journey = mode === "journey";
   if (el.btnPrev) el.btnPrev.disabled = session.loading || session.animBusy || !journey || level <= 1;
-  if (el.btnNext) el.btnNext.disabled = session.loading || session.animBusy || !journey || level >= 100;
+  /* Next only leads to a level that is actually open. */
+  if (el.btnNext) {
+    el.btnNext.disabled = session.loading || session.animBusy || !journey || level >= 100 ||
+      level + 1 > journeyFrontier(save);
+  }
   for (const btn of [el.hSpare, el.hWhistle, el.hHint]) {
     if (btn) btn.disabled = session.loading || session.animBusy || !s;
   }
@@ -297,6 +311,16 @@ async function loadLevel(n, opts = {}) {
   const mode = opts.mode || currentMode || "journey";
   const fresh = !!opts.fresh;
   n = clampAnyLevel(n, mode);
+  /* The gate. Every route into a journey level comes through here, so a level
+     above the frontier can never be opened - not from the map, the HUD
+     arrows, the mode bar or a deep link. */
+  if (mode === "journey") {
+    const cap = journeyFrontier(save);
+    if (n > cap) {
+      toast("Level " + n + " is locked — opening level " + cap + " instead.");
+      n = cap;
+    }
+  }
   const serial = ++loadSerial;
   app.error = null;
   session.setLoading(true);
@@ -391,6 +415,96 @@ function switchMode(mode) {
   if (mode === "journey") loadLevel(journeyContinueLevel(save), { mode: "journey" });
   else if (mode === "nightly") loadLevel(dailyNumber(), { mode: "nightly" });
   else loadLevel(endlessStart(save), { mode: "endless" });
+}
+
+/* ---------------- skip a level (the skip price) ---------------- */
+let skipTarget = 0;
+let skipFrom = "bar";
+
+/* The level that blocks the journey is the frontier. Skipping it is the only
+   way past a level the player cannot finish (PROGRESS_GATE_PLAN.md §2). */
+function skipOffer(level) {
+  const frontier = journeyFrontier(save);
+  const lvl = Math.floor(Number(level) || 0);
+  const st = lvl ? skipStatus(save, lvl) : { ok: false, reason: "notFrontier" };
+  return {
+    level: lvl, frontier, ok: !!st.ok, reason: st.reason, cost: SKIP_COST,
+    coins: save.coins || 0,
+    label: lvl ? "Skip level " + lvl + " (" + SKIP_COST + " coins)" : "Skip level",
+  };
+}
+/* The offer for the level the player is standing on right now. */
+function skipOfferHere() {
+  const journey = (session.mode || currentMode) === "journey";
+  const lvl = journey ? session.level : 0;
+  return skipOffer(lvl === journeyFrontier(save) ? lvl : 0);
+}
+/* The offer for the map: always the frontier level. */
+function skipOfferMap() {
+  return skipOffer(journeyFrontier(save));
+}
+
+function skipRefusal(offer) {
+  if (offer.reason === "coins") {
+    return "Skipping a level costs " + SKIP_COST + " coins — you have " + offer.coins + ".";
+  }
+  if (offer.reason === "cleared") return "You already cleared level " + offer.level + ".";
+  if (offer.reason === "skipped") return "You already skipped level " + offer.level + ".";
+  if (offer.reason === "notFrontier") return "Only the level that blocks your journey can be skipped.";
+  return "Level " + offer.level + " cannot be skipped.";
+}
+
+function requestSkip(level, from = "bar") {
+  skipFrom = from || "bar";
+  const offer = skipOffer(level);
+  if (!offer.level || !offer.ok) {
+    toast(skipRefusal(offer));
+    return false;
+  }
+  skipTarget = offer.level;
+  const next = Math.min(100, offer.level + 1);
+  if (el.skipTitle) el.skipTitle.textContent = "Skip level " + offer.level + "?";
+  if (el.skipYes) el.skipYes.textContent = "Skip for " + SKIP_COST + " coins";
+  if (el.skipMsg) {
+    el.skipMsg.textContent = "Skipping costs " + SKIP_COST + " coins. Level " + offer.level +
+      " counts as passed and level " + next + " opens straight away. A skipped level pays no stars " +
+      "and no bamboo, but you can play it again later.";
+  }
+  showModal(el.skipDlg);
+  if (el.skipNo) el.skipNo.focus({ preventScroll: true });
+  return true;
+}
+
+function doSkip() {
+  const lvl = skipTarget;
+  const from = skipFrom;
+  hideModal(el.skipDlg);
+  skipTarget = 0;
+  if (!lvl) return;
+  const res = skipLevel(save, lvl);
+  if (!res.ok) {
+    toast(skipRefusal(skipOffer(lvl)));
+    updateHud();
+    return;
+  }
+  store.save(save);
+  updateHud();
+  announce("Level " + lvl + " skipped. Level " + res.next + " is open.");
+  toast("Skipped level " + lvl + " — level " + res.next + " is open.");
+  if (from === "map") {
+    if (screens) screens.showScreen("gameScreen");
+  } else {
+    hideDialogs();
+  }
+  if (res.next > lvl) loadLevel(res.next, { mode: "journey" });
+  else if (screens) screens.refreshBadges();
+}
+
+function cancelSkip() {
+  hideModal(el.skipDlg);
+  skipTarget = 0;
+  if (skipFrom === "stuck") showStuck();
+  else if (skipFrom === "pause" && screens) screens.showPause();
 }
 
 /* ---------------- restart flow ---------------- */
@@ -552,6 +666,12 @@ function showStuck() {
     el.stuckSpare.disabled = !s || session.spareUsed || s.mats.length > paramsMats;
   }
   if (el.stuckRestart) el.stuckRestart.textContent = restartLabel();
+  if (el.stuckSkip) {
+    const offer = skipOfferHere();
+    el.stuckSkip.textContent = offer.label;
+    el.stuckSkip.hidden = !offer.level;
+    el.stuckSkip.disabled = !offer.ok;
+  }
   audio.tone(220, 0.3, "sine", 0.15);
   showModal(el.stuckDlg);
   if (el.stuckUndo) el.stuckUndo.focus({ preventScroll: true });
@@ -565,7 +685,12 @@ onBtn(el.btnPrev, () => {
   if (session.mode === "journey" && currentLevel > 1) loadLevel(currentLevel - 1, { mode: "journey" });
 });
 onBtn(el.btnNext, () => {
-  if (session.mode === "journey" && currentLevel < 100) loadLevel(currentLevel + 1, { mode: "journey" });
+  if (session.mode !== "journey" || currentLevel >= 100) return;
+  if (currentLevel + 1 > journeyFrontier(save)) {
+    toast("Level " + (currentLevel + 1) + " is locked — finish level " + currentLevel + " first.");
+    return;
+  }
+  loadLevel(currentLevel + 1, { mode: "journey" });
 });
 onBtn(el.btnUndo, () => {
   if (!session.undo()) {
@@ -618,6 +743,20 @@ onBtn(el.stuckRestart, () => {
   requestRestart("stuck");
 });
 onBtn(el.stuckClose, () => hideDialogs());
+onBtn(el.stuckSkip, () => {
+  const offer = skipOfferHere();
+  if (!offer.level) { toast(skipRefusal(offer)); return; }
+  hideDialogs();
+  requestSkip(offer.level, "stuck");
+});
+onBtn(el.pauseSkip, () => {
+  const offer = skipOfferHere();
+  if (!offer.level) { toast(skipRefusal(offer)); return; }
+  hideDialogs();
+  requestSkip(offer.level, "pause");
+});
+onBtn(el.skipYes, () => doSkip());
+onBtn(el.skipNo, () => cancelSkip());
 onBtn(el.restartYes, () => doRestart());
 onBtn(el.restartNo, () => {
   hideRestart();
@@ -626,7 +765,7 @@ onBtn(el.restartNo, () => {
 });
 
 function anyModalOpen() {
-  for (const id of ["winDlg", "stuckDlg", "restartDlg", "tooltip", "pauseDlg", "resetDlg"]) {
+  for (const id of ["winDlg", "stuckDlg", "restartDlg", "tooltip", "pauseDlg", "resetDlg", "skipDlg"]) {
     const node = $(id);
     if (node && !node.hidden) return true;
   }
@@ -650,6 +789,9 @@ window.addEventListener("keydown", (e) => {
     } else if (el.resetDlg && !el.resetDlg.hidden) {
       e.preventDefault();
       if (screens) screens.hideReset();
+    } else if (el.skipDlg && !el.skipDlg.hidden) {
+      e.preventDefault();
+      cancelSkip();
     }
     return;
   }
@@ -668,6 +810,11 @@ ctx.requestRestart = (from) => requestRestart(from);
 ctx.requestHint = () => useHint();
 app.requestRestart = requestRestart;
 app.useHint = useHint;
+app.requestSkip = (level, from) => requestSkip(level, from);
+app.skipCost = SKIP_COST;
+app.skipOffer = () => skipOfferHere();
+app.skipOfferMap = () => skipOfferMap();
+app.doSkip = doSkip;
 
 /* ---------------- screens + PWA ---------------- */
 screens = createScreens({
@@ -679,6 +826,9 @@ screens = createScreens({
   onPlay: (level, mode) => startGame(level, mode),
   onRestart: (from) => requestRestart(from),
   restartLabel: () => restartLabel(),
+  skipOffer: () => skipOfferHere(),
+  skipOfferMap: () => skipOfferMap(),
+  onSkip: (level, from) => requestSkip(level, from),
   pauseInfo: () => "Level " + (session.level || 1) + " · " + (session.moves || 0) + " moves",
   onSettingChange,
   onSaveChanged: () => { markSceneDirty(); updateHud(); },
@@ -716,11 +866,18 @@ onBtn($("btnUpdate"), () => pwa.updateApp());
 
 /* ---------------- boot ---------------- */
 app.worker = startWorker();
+/* The skip price appears in the how-to text too - keep it in one place. */
+const howSkipCost = $("howSkipCost");
+if (howSkipCost) howSkipCost.textContent = String(SKIP_COST);
 if (save.settings && save.settings.customPanda) loadCustomPanda();
 updateHud();
 if (hasDeepLink) {
   screens.showScreen("gameScreen");
-  loadLevel(startLevel, { mode: startMode });
+  loadLevel(startLevel, { mode: startMode }).then(() => {
+    if (deepLinkClamped) {
+      toast("Level " + requestedLevel + " is locked — opening level " + startLevel + " instead.");
+    }
+  });
 } else {
   screens.showTitle();
 }

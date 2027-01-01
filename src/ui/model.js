@@ -143,21 +143,32 @@ export function equipItem(save, item) {
   return { ok: false, reason: "notOwned" };
 }
 
-/* Journey map: ten places of ten levels, with unlock/current/stars state. */
+/* Journey map: ten places of ten levels, with unlock/current/stars state.
+   "done" means open to play (level <= the frontier); "cleared" means the
+   player actually finished it, "skipped" means they bought past it and
+   "frontier" marks the one level that blocks the journey right now
+   (PROGRESS_GATE_PLAN.md §2). */
 export function mapModel(save) {
   const unlocked = Math.max(1, Math.min(100, Number(save && save.unlocked) || 1));
   const cur = save && save.current && save.current.mode === "journey" ? save.current.level : null;
   const stars = (save && save.stars) || {};
+  const skipped = (save && save.skipped) || {};
   return PLACES.map((place, pi) => ({
     place,
     index: pi,
     nodes: Array.from({ length: 10 }, (_, i) => {
       const level = pi * 10 + i + 1;
       const open = level <= unlocked;
+      const cleared = Number(stars[level]) > 0;
+      const wasSkipped = !!skipped[level];
       return {
         level,
         unlocked: open,
+        open,
         done: open,
+        cleared,
+        skipped: wasSkipped,
+        frontier: open && level === unlocked && !cleared && !wasSkipped,
         locked: !open,
         current: cur === level,
         stars: Number(stars[level]) || 0,

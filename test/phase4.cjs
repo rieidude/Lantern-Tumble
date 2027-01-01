@@ -1320,9 +1320,219 @@ async function scenarioH(browser) {
   await context.close();
 }
 
+async function scenarioI(browser) {
+  group("I. journey gate: no jumping ahead, and the 500-coin skip");
+
+  /* --- a fresh player: only the frontier is open --- */
+  const fresh = await openPage(browser, {
+    viewport: { width: 1000, height: 720 },
+    save: makeSave({ unlocked: 1, coins: 0, bamboo: 120, current: { mode: "journey", level: 1, moves: [] } }),
+    query: "?level=1",
+  });
+  await waitGame(fresh.page, "journey", 1);
+  const nav = await fresh.page.evaluate(() => ({
+    nextDisabled: document.getElementById("btnNextLevel").disabled,
+    prevDisabled: document.getElementById("btnPrevLevel").disabled,
+    level: window.__session.level,
+  }));
+  check("I: the next arrow is disabled on the frontier level - no jumping ahead",
+    nav.nextDisabled === true && nav.prevDisabled === true && nav.level === 1, JSON.stringify(nav));
+
+  await click(fresh.page, "btnPause");
+  await fresh.page.waitForFunction(() => !document.getElementById("pauseDlg").hidden);
+  const pauseOffer = await fresh.page.evaluate(() => {
+    const b = document.getElementById("pauseSkip");
+    return { hidden: b.hidden, disabled: b.disabled, text: b.textContent.trim(), cost: window.__app.skipCost };
+  });
+  check("I: the pause menu offers the skip but refuses it without the coins",
+    pauseOffer.hidden === false && pauseOffer.disabled === true &&
+      pauseOffer.text.includes(String(pauseOffer.cost) + " coins"),
+    JSON.stringify(pauseOffer));
+  await click(fresh.page, "pauseQuit");
+  await fresh.page.waitForFunction(() => document.querySelector(".screen.active").id === "titleScreen");
+  await click(fresh.page, "btnMap");
+  await fresh.page.waitForFunction(() => document.querySelector(".screen.active").id === "mapScreen");
+  const map = await fresh.page.evaluate(() => {
+    const nodes = [...document.querySelectorAll("#placeList .node")];
+    const frontier = nodes.find((n) => n.classList.contains("next"));
+    const btn = document.getElementById("mapSkip");
+    const panel = document.getElementById("mapSkipPanel");
+    return {
+      locked: nodes.filter((n) => n.classList.contains("locked")).length,
+      nextCount: nodes.filter((n) => n.classList.contains("next")).length,
+      nextLevel: frontier ? frontier.dataset.level : null,
+      nextLabel: frontier ? frontier.getAttribute("aria-label") : null,
+      panelHidden: panel ? panel.hidden : null,
+      btnDisabled: btn ? btn.disabled : null,
+      btnText: btn ? btn.textContent.trim() : null,
+      panelText: (document.getElementById("mapSkipText") || {}).textContent || "",
+      cost: window.__app.skipCost,
+    };
+  });
+  check("I: the map locks all 99 levels above the frontier and marks the frontier 'next up'",
+    map.locked === 99 && map.nextCount === 1 && map.nextLevel === "1" && /next up/.test(map.nextLabel || ""),
+    JSON.stringify(map));
+  check("I: the map offers the skip but refuses it without the coins",
+    map.panelHidden === false && map.btnDisabled === true &&
+      map.btnText.includes(String(map.cost) + " coins") && map.panelText.includes(String(map.cost) + " coins"),
+    JSON.stringify(map));
+  check("I: zero page/console errors", fresh.errors.length === 0, fresh.errors.join(" | "));
+  await fresh.context.close();
+
+  /* --- a deep link cannot jump ahead of the frontier either --- */
+  const deep = await openPage(browser, {
+    save: makeSave({ unlocked: 1, coins: 0, current: { mode: "journey", level: 1, moves: [] } }),
+    query: "?level=50",
+  });
+  await deep.page.waitForFunction(() => window.__app && window.__app.loaded && !window.__session.loading, null, { timeout: 60000 });
+  await deep.page.waitForFunction(() => /locked/i.test(document.getElementById("toast").textContent), null, { timeout: 10000 });
+  const deepState = await deep.page.evaluate(() => ({
+    level: window.__session.level, url: location.search,
+    toast: document.getElementById("toast").textContent,
+  }));
+  check("I: a ?level=50 deep link is clamped to the frontier and says so",
+    deepState.level === 1 && deepState.url === "?level=1" && /locked/i.test(deepState.toast), JSON.stringify(deepState));
+  check("I: deep-link context has zero errors", deep.errors.length === 0, deep.errors.join(" | "));
+  await deep.context.close();
+
+  /* --- a player with coins buys past the level that blocks them --- */
+  const rich = await openPage(browser, {
+    viewport: { width: 1000, height: 720 },
+    save: makeSave({ unlocked: 1, coins: 100, bamboo: 120, current: { mode: "journey", level: 1, moves: [] } }),
+    query: "",
+  });
+  await waitTitle(rich.page);
+  await click(rich.page, "btnPlay");
+  await waitGame(rich.page, "journey", 1);
+  await click(rich.page, "btnPause");
+  await rich.page.waitForFunction(() => !document.getElementById("pauseDlg").hidden);
+  const richPause = await rich.page.evaluate(() => {
+    const b = document.getElementById("pauseSkip");
+    return { hidden: b.hidden, disabled: b.disabled, text: b.textContent.trim(), cost: window.__app.skipCost };
+  });
+  check("I: standing on the frontier, the pause menu offers the skip at the skip price",
+    richPause.hidden === false && richPause.disabled === false && /Skip level 1/.test(richPause.text) &&
+      richPause.text.includes(String(richPause.cost) + " coins"), JSON.stringify(richPause));
+  await rich.page.keyboard.press("Escape");
+  await rich.page.waitForFunction(() => document.getElementById("pauseDlg").hidden);
+
+  await click(rich.page, "btnPause");
+  await rich.page.waitForFunction(() => !document.getElementById("pauseDlg").hidden);
+  await click(rich.page, "pauseQuit");
+  await rich.page.waitForFunction(() => document.querySelector(".screen.active").id === "titleScreen");
+  await click(rich.page, "btnMap");
+  await rich.page.waitForFunction(() => document.querySelector(".screen.active").id === "mapScreen");
+  const offer = await rich.page.evaluate(() => {
+    const btn = document.getElementById("mapSkip");
+    return {
+      hidden: document.getElementById("mapSkipPanel").hidden,
+      disabled: btn.disabled, text: btn.textContent.trim(), cost: window.__app.skipCost,
+    };
+  });
+  check("I: the map offers the skip at the skip price", offer.hidden === false && offer.disabled === false &&
+    offer.text.includes(String(offer.cost) + " coins"), JSON.stringify(offer));
+
+  await click(rich.page, "mapSkip");
+  await rich.page.waitForFunction(() => !document.getElementById("skipDlg").hidden);
+  const dlg = await rich.page.evaluate(() => ({
+    title: document.getElementById("skipTitle").textContent,
+    msg: document.getElementById("skipMsg").textContent,
+    yes: document.getElementById("skipYes").textContent.trim(),
+    coins: window.__session.save.coins,
+    cost: window.__app.skipCost,
+  }));
+  check("I: the skip asks first, names the price and charges nothing yet",
+    /Skip level 1/.test(dlg.title) && dlg.msg.includes(String(dlg.cost) + " coins") &&
+      dlg.yes.includes(String(dlg.cost)) && dlg.coins === 100,
+    JSON.stringify(dlg));
+
+  await click(rich.page, "skipNo");
+  await rich.page.waitForFunction(() => document.getElementById("skipDlg").hidden);
+  const cancelled = await rich.page.evaluate(() => ({
+    coins: window.__session.save.coins, unlocked: window.__session.save.unlocked, level: window.__session.level,
+  }));
+  check("I: cancelling the skip changes nothing",
+    cancelled.coins === 100 && cancelled.unlocked === 1 && cancelled.level === 1, JSON.stringify(cancelled));
+
+  await click(rich.page, "mapSkip");
+  await rich.page.waitForFunction(() => !document.getElementById("skipDlg").hidden);
+  await click(rich.page, "skipYes");
+  await waitGame(rich.page, "journey", 2);
+  const after = await rich.page.evaluate(() => ({
+    coins: window.__session.save.coins,
+    unlocked: window.__session.save.unlocked,
+    skipped: window.__session.save.skipped,
+    current: window.__session.save.current,
+    level: window.__session.level,
+    url: location.search,
+    screen: window.__app.screen,
+    nextDisabled: document.getElementById("btnNextLevel").disabled,
+  }));
+  check("I: buying the skip charges the skip price, marks the level skipped and opens the next one",
+    after.coins === 50 && after.unlocked === 2 && after.skipped && after.skipped["1"] === true &&
+      after.current && after.current.level === 2 && after.current.moves.length === 0 &&
+      after.level === 2 && after.url === "?level=2" && after.screen === "gameScreen" &&
+      after.nextDisabled === true, JSON.stringify(after));
+  const stored = await storedSave(rich.page);
+  check("I: the skip is written to the save",
+    stored && stored.skipped && stored.skipped["1"] === true && stored.unlocked === 2 && stored.coins === 50,
+    JSON.stringify(stored && { skipped: stored.skipped, unlocked: stored.unlocked, coins: stored.coins }));
+
+  await rich.page.reload({ waitUntil: "load" });
+  await rich.page.waitForFunction(() => window.__app && window.__app.ready && window.__app.loaded, null, { timeout: 60000 });
+  const reloaded = await rich.page.evaluate(() => ({
+    skipped: window.__session.save.skipped, unlocked: window.__session.save.unlocked,
+    coins: window.__session.save.coins,
+  }));
+  check("I: the skipped level survives a reload",
+    reloaded.skipped && reloaded.skipped["1"] === true && reloaded.unlocked === 2 && reloaded.coins === 50,
+    JSON.stringify(reloaded));
+
+  await rich.page.evaluate(() => window.__app.showMap());
+  await rich.page.waitForFunction(() => document.querySelector(".screen.active").id === "mapScreen");
+  const mapAfter = await rich.page.evaluate(() => {
+    const n1 = document.querySelector('.node[data-level="1"]');
+    const n2 = document.querySelector('.node[data-level="2"]');
+    const n3 = document.querySelector('.node[data-level="3"]');
+    return {
+      skipped: n1 ? n1.classList.contains("skipped") : null,
+      n2Next: n2 ? n2.classList.contains("next") : null,
+      n3Locked: n3 ? n3.classList.contains("locked") : null,
+      n1Label: n1 ? n1.getAttribute("aria-label") : null,
+    };
+  });
+  check("I: the map shows level 1 as skipped and level 2 as the new frontier",
+    mapAfter.skipped === true && mapAfter.n2Next === true && mapAfter.n3Locked === true &&
+      /skipped/.test(mapAfter.n1Label || ""), JSON.stringify(mapAfter));
+  check("I: zero page/console errors", rich.errors.length === 0, rich.errors.join(" | "));
+  await rich.context.close();
+
+  /* --- the pause menu can buy the skip too --- */
+  const viaPause = await openPage(browser, {
+    save: makeSave({ unlocked: 1, coins: 100, bamboo: 120, current: { mode: "journey", level: 1, moves: [] } }),
+    query: "?level=1",
+  });
+  await waitGame(viaPause.page, "journey", 1);
+  await click(viaPause.page, "btnPause");
+  await viaPause.page.waitForFunction(() => !document.getElementById("pauseDlg").hidden);
+  await click(viaPause.page, "pauseSkip");
+  await viaPause.page.waitForFunction(() => !document.getElementById("skipDlg").hidden);
+  await click(viaPause.page, "skipYes");
+  await waitGame(viaPause.page, "journey", 2);
+  const pauseBuy = await viaPause.page.evaluate(() => ({
+    coins: window.__session.save.coins, skipped: window.__session.save.skipped,
+    unlocked: window.__session.save.unlocked, level: window.__session.level,
+  }));
+  check("I: the pause menu can buy the skip as well",
+    pauseBuy.coins === 50 && pauseBuy.skipped && pauseBuy.skipped["1"] === true &&
+      pauseBuy.unlocked === 2 && pauseBuy.level === 2, JSON.stringify(pauseBuy));
+  check("I: zero page/console errors", viaPause.errors.length === 0, viaPause.errors.join(" | "));
+  await viaPause.context.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
-  const scenarios = [scenarioA, scenarioB, scenarioC, scenarioD, scenarioE, scenarioF, scenarioG, scenarioH];
+  const scenarios = [scenarioA, scenarioB, scenarioC, scenarioD, scenarioE, scenarioF, scenarioG, scenarioH, scenarioI];
   try {
     for (const fn of scenarios) {
       try {

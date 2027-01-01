@@ -13,7 +13,7 @@ export function defaultSave() {
     settings: { music: true, sound: true, vibrate: true, confirm: false, largeSym: false, reduced: false, customPanda: false },
     streak: 0, lastNightly: "", seenTips: {},
     current: { mode: "journey", level: 1, moves: [] },
-    endlessBest: 0, savedAt: 0,
+    skipped: {}, endlessBest: 0, savedAt: 0,
   };
 }
 
@@ -59,6 +59,14 @@ export function sanitizeSave(s) {
     level: num(cur.level, 1, 1, 1000),
     moves: Array.isArray(cur.moves) ? cur.moves.filter(x => typeof x === "number") : [],
   };
+  /* Levels the player bought past with coins (PROGRESS_GATE_PLAN.md §2). */
+  d.skipped = {};
+  if (s.skipped && typeof s.skipped === "object") {
+    for (const k in s.skipped) {
+      const lvl = Number(k);
+      if (s.skipped[k] && isFinite(lvl) && lvl >= 1 && lvl <= 100) d.skipped[Math.floor(lvl)] = true;
+    }
+  }
   d.endlessBest = num(s.endlessBest, d.endlessBest, 0, 1e6);
   d.savedAt = num(s.savedAt, d.savedAt, 0, 1e15);
   return d;
