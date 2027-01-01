@@ -83,7 +83,7 @@ panda artwork** and the game draws that panda everywhere.
 | `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
 | `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v11`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned cache (`lantern-tumble-v12`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
@@ -579,6 +579,16 @@ after the player switched sound effects off.
   day updates `SAVE.streak`.
 - **Endless:** unlocked at level 21; the start level is
   `min(100, 21 + ((SAVE.endlessBest || 0) % 80))`.
+- **Only the journey owns the saved position.** `SAVE.current` is where the
+  player is in the journey; `persistProgress()` writes it **only** in journey
+  mode, so the nightly and the endless can never steal it.
+  `journeyContinueLevel()` is the answer to "where does the player go
+  next": the journey level they were last on, or the next unlocked one. The
+  title screen's **Play** and the nightly win's **Continue journey** button
+  both use it, so finishing a nightly drops you straight back onto the main
+  path instead of into a dead end. In nightly mode the win button is
+  labelled **Continue journey** and the dialog says which level you are
+  continuing at.
 - **Helpers** (HUD buttons `hUndo`/`hSpare`/`hWhistle`/`hHint`; each use
   increments `G.helpersUsed`, which costs a star):
   - *Spare mat* — adds a 5th empty mat (once per level) and re-flows the mat
@@ -669,7 +679,7 @@ replay, `askHint`).
 
 ### End-to-end browser test — `playwright-e2e.js`
 
-Headless Chromium script (51 checks): plays level 1 to a win by tapping
+Headless Chromium script (54 checks): plays level 1 to a win by tapping
 troupes, checks undo, the win dialog, map/shop/settings/how-to, the shop
 previews and buying, the hint and spare-mat helpers, the pause dialog, and
 asserts **zero page errors**. It also covers the four fixes in §13a: no
@@ -922,6 +932,29 @@ These four were live bugs reported from play:
 
 ---
 
+## 13d. Bugs found and fixed in the nightly pass
+
+27. **Finishing the Nightly Lantern trapped the player off the main path.**
+    Two faults on the same path:
+    - `persistProgress()` wrote `SAVE.current = {mode: G.mode, ...}` for
+      *every* mode, so the first move in the nightly overwrote the journey
+      position with `{mode: "nightly", level: 31}`. The title screen's
+      **Play** button then re-entered the nightly instead of the journey,
+      and the journey level the player was on was lost.
+    - The win dialog's **Next level** button did `showScreen("titleScreen")`
+      in nightly mode - a dead end that, combined with the first fault,
+      dumped the player back into the nightly.
+
+    Now `persistProgress()` only records journey progress, the win button
+    in nightly mode continues the journey at `journeyContinueLevel()` (and
+    says so - **Continue journey**, plus "Your journey continues at level
+    N." in the dialog), and the title screen's **Play** always resumes the
+    journey. The endless mode keeps its own in-run chain (**Next level**
+    goes to the next endless level) and no longer steals the journey
+    position either.
+
+---
+
 ## 14. Known quirks and tech debt
 
 1. **New engine functions must be added to the worker's `fns` array** in
@@ -939,7 +972,7 @@ These four were live bugs reported from play:
    "continue".
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v11`.
+   `lantern-tumble-v12`.
 7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
@@ -1004,7 +1037,7 @@ level must still end in a win or it is discarded.
 ## 16. Release checklist
 
 - [x] `?test=1` — all 13 self-tests pass (~9 s).
-- [x] `playwright-e2e.js` — all 51 checks pass with no page errors.
+- [x] `playwright-e2e.js` — all 54 checks pass with no page errors.
 - [x] `persist-test.js` — 3/3 checks pass with no page errors.
 - [x] `sw-update-test.js` — 7/7 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.

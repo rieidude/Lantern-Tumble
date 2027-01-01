@@ -637,7 +637,17 @@ let G={level:0,mode:"journey",state:null,solution:null,startState:null,params:nu
 function currentState(){return G.state}
 function pushUndo(){G.undoStack.push(JSON.stringify(G.state))}
 function doUndo(){if(!G.undoStack.length)return;G.state=JSON.parse(G.undoStack.pop());G.history.pop();G.moves=Math.max(0,G.moves-1);persistProgress();render();announce("Undone")}
-function persistProgress(){SAVE.current={mode:G.mode,level:G.level,moves:G.history.slice()};saveSave()}
+/* Only the journey owns the saved position. The nightly and endless runs
+   are one-off challenges: if they wrote SAVE.current they would overwrite
+   where the player was in the journey, and the title screen's Play button
+   would take them back into the nightly instead of the main path. */
+function persistProgress(){if(G.mode==="journey"){SAVE.current={mode:"journey",level:G.level,moves:G.history.slice()};saveSave()}}
+/* Where the journey continues: the level the player was last on, or the
+   next one they have unlocked. */
+function journeyContinueLevel(){
+ const c=SAVE.current;
+ if(c&&c.mode==="journey"&&c.level)return Math.min(100,c.level);
+ return Math.min(100,Math.max(1,SAVE.unlocked||1))}
 function loadProgress(){const c=SAVE.current;if(!c||!c.level)return null;return c}
 /* ============ RENDERER ============ */
 const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
@@ -1498,7 +1508,9 @@ function showWin(stars,reward,repeat){
  const d=document.getElementById("winDlg");d.classList.add("show");
  document.getElementById("winTitle").textContent=G.mode==="nightly"?"Nightly Lantern complete!":(G.mode==="endless"?"Endless level clear!":"Level clear!");
  document.getElementById("winStars").textContent="★".repeat(stars)+"☆".repeat(3-stars);
- document.getElementById("winText").textContent="+"+reward+" bamboo earned in "+G.moves+" moves."+(repeat?" Half reward - you cleared this level before.":"")+" Exchange it for coins in the shop."+(SAVE.streak&&G.mode==="nightly"?" Streak: "+SAVE.streak+" days 🔥":"");
+ const nb=document.getElementById("winNext");
+ if(nb)nb.textContent=G.mode==="nightly"?"Continue journey":"Next level";
+ document.getElementById("winText").textContent="+"+reward+" bamboo earned in "+G.moves+" moves."+(repeat?" Half reward - you cleared this level before.":"")+" Exchange it for coins in the shop."+(SAVE.streak&&G.mode==="nightly"?" Streak: "+SAVE.streak+" days 🔥":"")+(G.mode==="nightly"?" Your journey continues at level "+journeyContinueLevel()+".":"");
  const hero=document.getElementById("winHero");if(hero){hero.classList.remove("hop");void hero.offsetWidth;hero.classList.add("hop")}}
 function hideWin(){document.getElementById("winDlg").classList.remove("show")}
 function showStuck(){const d=document.getElementById("stuckDlg");d.classList.add("show");const sp=document.getElementById("stuckSpare");if(sp)sp.disabled=(G.spareUsed||!G.state||G.state.mats.length>(G.params&&G.params.mats||4));const rb=document.getElementById("stuckRestart");if(rb)rb.textContent=restartLabel()}
@@ -1772,7 +1784,7 @@ function boot(){
  heroTest.src="./hero.png";
  if(SAVE.settings.customPanda)loadCustomPanda();
  const on=(id,fn)=>{const el=$(id);if(el)el.onclick=()=>{AudioSys.init();AudioSys.resume();fn()}};
- on("btnPlay",()=>{const c=SAVE.current||{mode:"journey",level:1,moves:[]};loadLevel(c.level,c.mode)});
+ on("btnPlay",()=>loadLevel(journeyContinueLevel(),"journey"));
  on("btnNightly",()=>loadLevel(dailyNumber(),"nightly"));
  const eb=$("btnEndless");if(eb){eb.disabled=false;eb.onclick=()=>{AudioSys.init();AudioSys.resume();loadLevel(Math.min(100,21+((SAVE.endlessBest||0)%80)),"endless")}}
  on("btnMap",()=>{drawMap();showScreen("mapScreen")});
@@ -1805,7 +1817,10 @@ function boot(){
  on("pauseRestart",()=>{hidePause();requestRestart("pause")});
  on("pauseHow",()=>{hidePause();showScreen("howScreen")});
  on("pauseQuit",()=>{hidePause();showScreen("titleScreen")});
- on("winNext",()=>{hideWin();if(G.mode==="endless")loadLevel(G.level+1,"endless");else if(G.mode==="nightly")showScreen("titleScreen");else loadLevel(Math.min(100,G.level+1),"journey")});
+ on("winNext",()=>{hideWin();
+  if(G.mode==="endless")loadLevel(G.level+1,"endless");
+  else if(G.mode==="nightly")loadLevel(journeyContinueLevel(),"journey");   /* back onto the main path */
+  else loadLevel(Math.min(100,G.level+1),"journey")});
  on("winMap",()=>{hideWin();drawMap();showScreen("mapScreen")});
  on("winReplay",()=>{hideWin();requestRestart("win")});
  on("winQuit",()=>{hideWin();showScreen("titleScreen")});

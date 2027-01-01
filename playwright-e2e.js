@@ -361,6 +361,32 @@ const ok = (name, cond, extra) => {
   await page.evaluate(() => hideStuck());
   await page.waitForTimeout(200);
 
+  // --- the nightly must not steal the journey, and must lead back to it ---
+  await page.evaluate(() => showScreen('titleScreen'));
+  await page.click('#btnNightly');
+  await page.waitForSelector('#gameScreen.active', { timeout: 20000 });
+  await idle();
+  await page.evaluate(() => hideTooltip());
+  const journeyBefore = await page.evaluate(() => SAVE.current);
+  await page.evaluate(() => { G.helpersUsed = 1; onWin(); });
+  await page.waitForTimeout(700);
+  const nightWin = await page.evaluate(() => ({
+    label: document.getElementById('winNext').textContent,
+    text: document.getElementById('winText').textContent,
+    saved: SAVE.current
+  }));
+  ok('the nightly does not overwrite the journey position',
+    nightWin.saved.mode === 'journey' && nightWin.saved.level === journeyBefore.level, JSON.stringify(nightWin));
+  ok('the nightly win offers to continue the journey',
+    /continue/i.test(nightWin.label), JSON.stringify(nightWin));
+  await page.click('#winNext');
+  await page.waitForTimeout(1200);
+  const afterNight = await page.evaluate(() => ({
+    mode: G.mode, level: G.level, game: document.getElementById('gameScreen').classList.contains('active')
+  }));
+  ok('continuing after a nightly win returns to the journey',
+    afterNight.mode === 'journey' && afterNight.game, JSON.stringify(afterNight));
+
   // --- persistence: coins and purchases must survive a reload ---
   await page.evaluate(() => { SAVE.bamboo = 500; SAVE.coins = 100; saveSave(); });
   await page.evaluate(() => showScreen('titleScreen'));
