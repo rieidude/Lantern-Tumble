@@ -4,11 +4,12 @@
  * a new service worker must be detected, the button must appear, and
  * tapping it must actually refresh the page onto the new build.
  *
- * Runs against a throw-away copy of v2/ on its own port, so the real
- * project files and service worker registration are never disturbed.
+ * Runs against a throw-away copy of the shipped runtime on its own port,
+ * so the real project files and service worker registration are never
+ * disturbed.
  *
  * Usage:
- *   NODE_PATH=/tmp/pwrun/node_modules node v2/test/sw-update.cjs
+ *   NODE_PATH=/tmp/pwrun/node_modules node test/sw-update.cjs
  */
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -46,11 +47,24 @@ function waitForServer(port, timeoutMs = 8000) {
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lantern-v2-sw-"));
-  fs.cpSync(SRC, dir, { recursive: true });
+  /* Copy only the shipped runtime (never .git, docs, tests or screenshots). */
+  const RUNTIME_FILES = [
+    "index.html", "styles.css", "manifest.webmanifest", "sw.js",
+    "icon.svg", "favicon-32.png", "icon-192.png", "icon-512.png",
+    "icon-maskable-512.png", "apple-touch-icon.png", "panda.png",
+  ];
+  const RUNTIME_DIRS = ["src", "vendor"];
+  for (const f of RUNTIME_FILES) {
+    const from = path.join(SRC, f);
+    if (fs.existsSync(from)) fs.copyFileSync(from, path.join(dir, f));
+  }
+  for (const d of RUNTIME_DIRS) {
+    fs.cpSync(path.join(SRC, d), path.join(dir, d), { recursive: true });
+  }
   const baseIndex = fs.readFileSync(path.join(dir, "index.html"), "utf8");
   const baseSw = fs.readFileSync(path.join(dir, "sw.js"), "utf8");
   const oldVersion = (baseSw.match(/const VERSION\s*=\s*"([^"]+)"/) || [])[1];
-  const newVersion = "lantern-tumble-v2-p4-next";
+  const newVersion = "lantern-tumble-v2-next";
 
   const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", dir], { stdio: "ignore" });
   const cleanup = () => {

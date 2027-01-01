@@ -1,8 +1,8 @@
 # Lantern Tumble — v2 Graphics Recode Plan
 
 **Branch:** `recode/v2-graphics`
-**Scaffold:** `v2/` (legacy game at the repo root is untouched and still the shippable build)
-**Status:** Phase 4 (screens, shop, PWA) complete — the v2 app boots to the title screen (or a deep-linked level), with journey map, shop (live previews, exchange and purchases), settings (incl. custom `panda.png`), how-to, pause/reset/win dialogs, manifest icons and a v2 service worker with the update button; offline installable/playable. The full game controller, motion, engine parity and all suites are green. Next: Phase 5 (verification & cutover).
+**Build:** repo root (v2 promoted at the Phase 5 cutover; the legacy single-file game has been removed)
+**Status:** Phase 5 (verification & cutover) **complete** — v2 is live at the repo root: Phaser 4.3 renderer + motion/FX, full controller, DOM screens/shop/settings/how-to, PWA + service worker (`lantern-tumble-v2-1`), ported legacy suites, frozen 100-level legacy parity fixture, and perf + a11y audit. All suites and the playtest are green; README/HANDOFF/RECODE_PLAN updated.
 
 ---
 
@@ -13,7 +13,7 @@ hand-crafted lantern-festival game, while keeping everything that already works:
 
 - **All in the browser, still a static site.** No backend, no runtime network calls, offline PWA, deployable to GitHub Pages / Netlify / itch.io from a subfolder.
 - **Zero build step stays zero.** Native ES modules + import map + a vendored ESM build. `python3 -m http.server` is the whole toolchain; players download static files.
-- **The rules are settled — keep them.** Rules engine, generator, solver, economy, save format and the 100 journey levels stay behaviourally identical. Mid-journey saves must not break, so v2 must generate the *same* boards as legacy (guarded by `v2/test/parity.cjs`).
+- **The rules are settled — keep them.** Rules engine, generator, solver, economy, save format and the 100 journey levels stay behaviourally identical. Mid-journey saves must not break, so v2 must generate the *same* boards as legacy (guarded by the frozen 100-level fixture in `test/parity.test.mjs` (`test/fixtures/legacy-levels.json`)).
 - **Phones first.** 60 fps on a mid-range phone, touch targets unchanged, reduced-motion setting honoured, colour symbols retained for colour-blind players.
 - **DOM stays for screens.** Title / map / shop / settings / how-to / dialogs remain semantic DOM (accessible, easy to test); Phaser owns the game board and its in-canvas FX.
 
@@ -42,7 +42,7 @@ also replaces the renderer question. One dependency does the job of three.
 
 - `phaser@4.3.0` is the current `latest` on npm (checked for this branch). MIT licence, one runtime dependency bundled in.
 - Single self-contained ESM bundle: `dist/phaser.esm.min.js`, **1.56 MB raw / ~411 KB gzip**, vendored at `v2/vendor/phaser/` with its licence. It is cached by the service worker after first load.
-- `import Phaser from "phaser"` resolves through an **import map** in `v2/index.html`; no bundler, no node_modules needed to run or ship.
+- `import Phaser from "phaser"` resolves through an **import map** in `index.html` (previously `v2/index.html` during the recode); no bundler, no node_modules needed to run or ship.
 - Phaser 4 is WebGL-only for the fancy features (filters, lighting, shaders, gradients). `Phaser.AUTO` falls back to Canvas if WebGL is unavailable since 4.3, so every WebGL feature must be guarded with `this.renderer.type === Phaser.WEBGL`. We should decide whether Canvas fallback gets flat visuals or a "WebGL recommended" notice.
 - Phaser 4's npm package ships **`skills/` docs and `types/phaser.d.ts` for v4.3** — install it in a scratch dir (`npm i phaser@4.3.0`) and read those instead of relying on v3 memories. v3 habits that break in v4: `preFX/postFX`, pipelines, `BitmapMask`, `Mesh`, `Phaser.Geom.Point`, `Math.PI2` do not exist.
 - Phaser 4.3 also includes **`World3D`** (a retro-3D game object) and **`SpriteGPULayer`** (millions of quads in one draw call) if a later phase wants a 2.5D set-piece or dense particle fields without leaving Phaser.
@@ -76,19 +76,18 @@ All art can start **procedural** (Phaser Graphics `generateTexture` at 2× resol
 ## 4. Architecture
 
 ```
-v2/
   index.html                 # import map (phaser -> vendor), screens + game shell + DOM HUD
   styles.css
-  sw.js                      # DONE — versioned service worker cache + SKIP_WAITING
-  manifest.webmanifest       # DONE — installable PWA metadata + icons
+  sw.js                      # versioned service worker cache + SKIP_WAITING (VERSION lantern-tumble-v2-1)
+  manifest.webmanifest       # installable PWA metadata + icons
   icon.svg, icon-192.png, icon-512.png, icon-maskable-512.png,
   favicon-32.png, apple-touch-icon.png, panda.png
   vendor/phaser/
     phaser.esm.min.js        # Phaser 4.3.0, self-contained ESM
     LICENSE.md
   src/
-    main.js                  # app boot: save/session, worker, DOM HUD/dialogs, Phaser.Game
-    engine/                  # DONE — pure, DOM-free, browser+Node
+    main.js                  # app boot: save/session, worker, DOM HUD/dialogs, Phaser.Game, deep links
+    engine/                  # pure, DOM-free, browser + Node
       config.js              # DIRS, COLOURS, CAP, PLACES, SHAPES, PATTERNS, PANDAS
       rng.js                 # mulberry32, rngInt, rngPick, shuffle, keyCell, neighboursOf
       hex.js                 # cellsOf, inGrid, pathCells, occSet, blockedReason, movableIds, stateKey...
@@ -96,44 +95,50 @@ v2/
       solver.js              # solve, playBot, botScore...
       generator.js           # levelParams, greedyOrder, buildRiver, generateLevel, findLevel, hand levels
       economy.js             # bamboo curve, lucky levels, levelDone, restartCharge, starsFor
-      worker.js              # module worker: gen + hint (same protocol as legacy)
+      worker.js              # native module worker importing engine modules (gen + hint)
       client.js              # startWorker / genLevel / askHint with main-thread fallback
       index.js               # public re-exports
-    state/
-      save.js                # DONE — defaultSave, sanitizeSave, createSaveStore(env)
-    game/                    # DONE — Phase 3 full controller (helpers, modes, hint, autosave)
-      context.js             # shared ctx = { session, save } (scene reads session, save)
+    state/save.js            # defaultSave, sanitizeSave, createSaveStore(env)
+    game/                    # full controller (helpers, modes, hint, autosave)
+      context.js             # shared ctx = { session, save }
       session.js             # GameSession: load/resume, tryMove (busy gate), tagged undo, restart, helpers, async hint, persist callback, events
-    render/                  # DONE (Phase 1)
+    render/
       layout.js              # pure computeLayout / hexToPixel / pixelToHex / matSlotCenter
       palettes.js            # 10 place palettes mapped across the 100 journey levels
-      textures.js            # 2x procedural texture baker (hex tiles, pandas, lanterns, mats, props)
-      GameScene.js           # Phaser scene: scenery, river, mats, troupes, previews, input, choreography
-      # Phase 2 splits out: app.js (quality tiers), layers/, anim/ (event → TweenChain director), scenes/HudScene.js
-    ui/                      # DONE in Phase 4 — model.js (pure shop/map), previews.js (canvas art), screens.js (DOM screens)
-    audio/                   # DONE in Phase 3 — port of AudioSys (Web Audio synth) + vibrate
-    platform/                # DONE in Phase 4 — pwa.js (install prompt, SW registration, update button)
+      textures.js            # 2x procedural texture baker (tiles, pandas, lanterns, mats, props, FX, custom panda)
+      motion.js              # MotionDirector: event -> tween choreography, FX, win cascade, reduced motion, audio hooks
+      GameScene.js           # Phaser scene: 11 layers, scenery, river, mats, troupes, previews, input, resize
+    ui/                      # model.js (pure shop/map), previews.js (canvas art), screens.js (DOM screens)
+    audio/AudioSys.js        # port of AudioSys (Web Audio synth) + vibrate
+    platform/pwa.js          # install prompt, SW registration, update button
   test/
-    engine.test.mjs          # DONE — 15 node:test cases (legacy self-tests 1–13 + save/economy/fallback)
-    layout.test.mjs          # DONE — 7 node:test cases for hex/layout maths incl. legacy DIRS quirks
-    smoke.cjs                # DONE — Playwright boot/render/resize smoke (15 checks)
-    phase1.cjs               # DONE — Playwright Phase 1 suite (69 checks: input, previews, HUD, dialogs, mobile, cosmetics, complex levels)
-    phase2.cjs               # DONE — Playwright Phase 2 motion/FX suite (49 checks)
-    phase3.cjs               # DONE — Playwright Phase 3 controller suite (64 checks: helpers, hint, tooltips, modes, restart, autosave, audio)
-    phase3-unit.test.mjs     # DONE — 4 node:test cases (audio synth, economy helpers, 5-mat layout)
-    phase4-unit.test.mjs     # DONE — 7 node:test cases (catalogue/exchange/buy/equip/map, manifest+SW CORE, PWA)
-    phase4.cjs               # DONE — Playwright Phase 4 suite (88 checks: title, map, shop, settings, dialogs, custom panda, PWA/offline, phone)
-    sw-update.cjs            # DONE — Playwright SW update-button test on a temp copy of v2/ (9 checks)
-    parity.cjs               # DONE — compares 15 sampled levels against legacy findLevel() via Playwright
+    engine.test.mjs          # 15 node:test cases (legacy self-tests 1–13 + save/economy/fallback)
+    layout.test.mjs          # 7 node:test cases for hex/layout maths incl. legacy DIRS quirks
+    phase3-unit.test.mjs     # 4 node:test cases (audio synth, economy helpers, 5-mat layout)
+    phase4-unit.test.mjs     # 7 node:test cases (catalogue/exchange/buy/equip/map, manifest+SW CORE, PWA)
+    parity.test.mjs          # 4 node:test cases — frozen 100-level legacy parity
+    fixtures/legacy-levels.json # sha256 state/solution + length for levels 1–100 captured from legacy
+    smoke.cjs                # Playwright boot/render/resize smoke (15 checks)
+    phase1.cjs               # Playwright Phase 1 suite (69 checks)
+    phase2.cjs               # Playwright Phase 2 motion/FX suite (49 checks)
+    phase3.cjs               # Playwright Phase 3 controller suite (64 checks)
+    phase4.cjs               # Playwright Phase 4 screens/PWA suite (88 checks)
+    phase5.cjs               # Playwright perf + a11y audit (43 checks)
+    e2e.cjs                  # ported legacy e2e (56 checks)
+    nightly.cjs              # ported legacy nightly playthrough (17 checks)
+    persist.cjs              # ported legacy persistence (3 checks)
+    mobile.cjs               # ported legacy iPhone + small-phone (20 checks)
+    sw-update.cjs            # SW update-button test on a temp runtime copy (9 checks)
+    playtest.mjs             # pure-Node port of legacy difficulty playtest (100/100 solvable)
   package.json               # scripts + pinned phaser 4.3.0 (provenance; not needed to run)
 ```
 
 **Boundary rules**
 
 - `engine/` never imports Phaser or touches the DOM. It runs in Node tests, the browser main thread and the module worker unchanged.
-- A move is always: `applyMove(state, id) → { state, events, result }` (pure). The game controller swaps state, then hands `events` to the animation director; input is gated while the choreography runs (same contract as legacy, HANDOFF §5/§9).
+- A move is always: `applyMove(state, id) → { state, events, result }` (pure). `GameSession` swaps state, then hands `events` to the motion director; input is gated while the choreography runs (same contract as legacy, HANDOFF §5/§9).
 - Renderer reads a *snapshot* of `state` and never mutates it.
-- The generator's RNG call order must never change — parity test guards this.
+- The generator's RNG call order must never change — `test/parity.test.mjs` guards all 100 levels against the frozen legacy fixture.
 
 ---
 
@@ -190,34 +195,39 @@ v2/
 | **2. Motion & FX** | Event→TweenChain director, roll/bump/land/collect/depart/reveal/gateOpen, particles, lantern glow, river animation, place palettes, reduced-motion path | All mechanics visually readable; feels better than legacy; 60 fps budget on reference phone | **DONE** — motion 49/49 (unreduced/reduced, rejects, reveal/gate, win cascade counts, twin rivers, resize-during-move); real-device 60 fps budget still to measure in Phase 5 |
 | **3. Full game controller** | `loadLevel`, commit/undo, helpers (spare mat, whistle, hint via worker), tooltips, modes (journey/nightly/endless), autosave/resume, HUD | All 100 levels + nightly + endless playable in v2; save format and positions identical | **DONE** — unit 26/26, phase3 64/64 (helpers + hint fallback, tooltips, journey/nightly/endless, restart charge, autosave/resume + undo, audio synth ported early) |
 | **4. Screens, PWA** | Title, map, shop (live previews from baked textures), settings, how-to, dialogs; restyled CSS; manifest icons; v2 service worker + update button | Full feature parity with legacy; installable/offline; shop/rooms polished | **DONE** — unit 33/33, phase4 88/88 (title/map/shop/settings/custom panda/pause/win/how/PWA offline/phone layout), sw-update 9/9; full legacy suites still green |
-| **5. Verification & cutover** | Port e2e/nightly/persist/sw-update/mobile/playtest suites to v2, acceptance pass, perf + a11y audit, promote `v2/` to root, bump SW, update README/HANDOFF | All legacy suites pass against v2; legacy files removed; Pages serves new build | planned |
+| **5. Verification & cutover** | Port e2e/nightly/persist/sw-update/mobile/playtest suites to v2, acceptance pass, perf + a11y audit, promote `v2/` to root, bump SW, update README/HANDOFF | All legacy suites pass against v2; legacy files removed; Pages serves new build | **DONE** — parity fixture 100/100; root suites: unit 37/37, smoke 15, phase1 69, phase2 49, phase3 64, phase4 88, phase5 43, e2e 56, nightly 17, persist 3, mobile 20, sw-update 9; playtest 100/100; cut over to repo root, SW `lantern-tumble-v2-1` |
 
-**Cutover note:** until Phase 5, root files stay the live game and `v2/` is served alongside (e.g. `/v2/`). At cutover either move `v2/*` to the root (favouring a simple static folder) or publish `v2/`; update the service worker cache name and bump `VERSION`.
+**Cutover (done):** `v2/` was promoted to the repo root, the legacy single-file game and legacy scripts were removed, README/HANDOFF updated, and `VERSION` bumped to `lantern-tumble-v2-1`. `test/sw-update.cjs` copies only shipped runtime files into a temp dir served on port 8132; every browser suite defaults to `http://localhost:8123/` and honours `GAME_URL`.
 
 ---
 
 ## 8. Verification commands
 
 ```bash
-# unit tests (pure engine + layout maths + audio/economy + screens/PWA, Node only) — 33 pass, ~17 s
-cd v2 && node --test test/engine.test.mjs test/layout.test.mjs test/phase3-unit.test.mjs test/phase4-unit.test.mjs
+# unit + parity tests (pure engine, layout maths, audio/economy, screens/PWA, 100-level fixture) — 37 pass, ~12 s
+npm test
 
 # static server for repo root (any port; scripts default to 8123)
-python3 -m http.server 8123 --directory . &
+python3 -m http.server 8123 &
 
-# browser suites (Playwright; installed outside repo in /tmp/pwrun here)
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/smoke.cjs       # 15/15, screenshots /tmp/v2-phase1-smoke*.png
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase1.cjs      # 69/69, screenshots /tmp/v2-phase1/*.png
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase2.cjs      # 49/49, screenshots /tmp/v2-phase2/*.png
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase3.cjs      # 64/64, screenshots /tmp/v2-phase3/*.png
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase4.cjs      # 88/88, screenshots /tmp/v2-phase4/*.png
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/sw-update.cjs   # 9/9 update button on a temp copy (port 8132)
+# browser suites (Playwright; installed outside repo in /tmp/pwrun here; GAME_URL override supported)
+NODE_PATH=/tmp/pwrun/node_modules node test/smoke.cjs       # 15/15
+NODE_PATH=/tmp/pwrun/node_modules node test/phase1.cjs      # 69/69
+NODE_PATH=/tmp/pwrun/node_modules node test/phase2.cjs      # 49/49
+NODE_PATH=/tmp/pwrun/node_modules node test/phase3.cjs      # 64/64
+NODE_PATH=/tmp/pwrun/node_modules node test/phase4.cjs      # 88/88
+NODE_PATH=/tmp/pwrun/node_modules node test/phase5.cjs      # 43/43 perf + a11y audit
+NODE_PATH=/tmp/pwrun/node_modules node test/e2e.cjs         # 56 PASS
+NODE_PATH=/tmp/pwrun/node_modules node test/nightly.cjs     # 17 PASS
+NODE_PATH=/tmp/pwrun/node_modules node test/persist.cjs     # 3 PASS
+NODE_PATH=/tmp/pwrun/node_modules node test/mobile.cjs      # 20 PASS (iPhone 13 + 360×640)
+NODE_PATH=/tmp/pwrun/node_modules node test/sw-update.cjs   # 9/9 update button on a temp runtime copy (port 8132)
 
-# legacy ↔ v2 board parity
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/parity.cjs      # 15/15 identical boards
+# difficulty playtest (pure Node, no browser) + solution validation
+node test/playtest.mjs 1 100 24                              # solvable 100/100, band table matches
 ```
 
-Phone network access for manual checks: `http://localhost:8123/v2/`.
+Manual phone checks: `http://<host>:8123/` (the root is the game; `/v2/` no longer exists).
 
 ---
 
@@ -261,6 +271,15 @@ Phone network access for manual checks: `http://localhost:8123/v2/`.
 - **Tests & quirks:** new suites `phase4-unit.test.mjs` (7 tests) and `phase4.cjs` (8 scenarios, 88 checks: A title/nav/deep link, B map, C shop/exchange/buys/board appearance, D settings/custom panda/large symbols/reduced/reset, E pause/paid restart/win Map/Title, F how-to, G PWA manifest/SW/install/offline play, H phone 390×844@2x layout) plus `sw-update.cjs` (9 checks). Headless SwiftShader `page.click("#btnPlay")` can stall after heavy flows, so phase4 uses programmatic `.click()` for screen/level-loading buttons while keeping real keyboard/click coverage for install/update/pause dialogs. Fixed a date-sensitive engine test by pinning `restartCharge(..., new Date(2027,0,1))` (the environment clock rolled to Jan 1 2027); no engine semantics changed.
 - **Regression check:** after Phase 4, smoke 15/15, phase1 69/69, phase2 49/49, phase3 64/64, parity 15/15 and unit 33/33 all still pass.
 
+**Phase 5 notes (verification & cutover):**
+
+- **Frozen parity fixture:** before removing the legacy `index.html`, all 100 journey levels were captured into `test/fixtures/legacy-levels.json` with `stateSha256`, `solutionSha256` and `solutionLength`. `test/parity.test.mjs` runs the v2 engine in Node and confirms 100/100 byte-identical states and solutions, 100/100 stored solutions replay to a win, and lantern totals equal mat capacities (~6 s, cached once per process). `test/playtest.mjs` (pure-Node port of the legacy Playwright playtest) confirms 100/100 solvable with identical band numbers and exits 1 on any unsolved level.
+- **Ported suites:** `e2e.cjs` (56), `nightly.cjs` (17), `persist.cjs` (3), `mobile.cjs` (20) and `sw-update.cjs` (9) now live at the repo root and default to `http://localhost:8123/` (`GAME_URL` override). The legacy Playwright scripts and `make-icons.html` were deleted; `hero.png` was removed (unused, title art is procedural) and `panda.png` kept for the custom-panda toggle. `sw-update.cjs` copies only shipped runtime files (`index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, icons, `panda.png`, `src/`, `vendor/`) to a temp dir.
+- **Perf + a11y audit (`test/phase5.cjs`, 43/43):** initial transfer **513.0 KB gzip** (raw 1839.1 KB, 34 files; Phaser 401.1 KB gzip level 9) ≤ 600 KB budget; Phaser 4.3 WebGL + worker; 11 layers; title boot 404 ms headless; level 1 genMs 3 ms / wall 1511 ms; level 61 8×11 board all views match; rebuild 5.2 ms; preview sync 0.04 ms/frame; synthetic pointer→animation-start latency 1.50/2.30/8.50 ms (p95 8.50 < 50 ms); DPR3 phone capped at 2× (canvas 780×1688); rAF ~10 fps informational under headless SwiftShader. A11y: lang/title/viewport zoomable/theme, unique IDs, 6 labelled screens, single h1, 6 valid modals, 7 labelled checkboxes, live regions, `:focus-visible`, Tab+Enter start, P pause + Escape close focus handling, 100 labelled map nodes, 20 hidden shop previews with labelled Buy/Equip/Exchange buttons, how canvas role=img, all buttons named, all canvases hidden-or-role=img, contrast worst **6.32:1** (≥ 4.5) across 12 pairs, mobile targets ≥ 44 px (HUD/helper/mode/prev-next ≥ 24), zero errors.
+- **Fixes from the audit:** `.btn.small` / small screen+modal buttons min-height 40→44 px; `.shopItem .btn` min-width 44 px; shop preview canvases `aria-hidden="true"`; explicit aria-labels on shop buy/equip/in-use and bamboo-exchange buttons; reset dialog focuses `resetNo`; `#howCanvas` gets `role="img"`; Phaser stage canvas gets `role="img"` alongside its label.
+- **Cutover:** v2 runtime promoted to repo root (overwriting legacy `index.html`/`sw.js`/`manifest.webmanifest`), `v2/` staging dir removed, legacy test scripts + `make-icons.html` + `hero.png` + stray duplicate `icon-512(1).png` deleted, `download*.png`/`patch.py` kept on purpose. `sw.js` `VERSION` bumped to `lantern-tumble-v2-1`; its CORE list still covers all 38 runtime entries and `phase4-unit.test.mjs` verifies every `src/**/*.js` is included. Tests/scripts updated for root paths; mobile suite got a retry on `startFromTitle` and a 30 s `waitScreen` default to absorb headless flakes.
+- **Root verification:** unit 37/37 (`npm test`), smoke 15/15, phase1 69/69, phase2 49/49, phase3 64/64, phase4 88/88, phase5 43/43, e2e 56 PASS, nightly 17 PASS, persist 3 PASS, mobile 20 PASS, sw-update 9 PASS, playtest 100/100 solvable.
+
 **Finding (already hit in the scaffold):** Phaser 4.3.0 **camera-wide external filters**
 (`cameras.main.filters.external.addVignette`) blanked almost the entire scene under
 headless Chromium + SwiftShader — the scene rendered correctly the moment the filter was
@@ -270,12 +289,13 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 
 **Risks / to investigate**
 
-- **Hi-DPI crispness** — resolved in Phase 1 (`Scale.NONE` + manual backing store at capped DPR2, world scaled by DPR); real-device check still pending in Phase 5.
-- **WebGL fallback** — Canvas renderer in 4.3 lacks filters/lighting/gradients; Phase 1 keeps `Phaser.AUTO` + a toast notice when falling back, flat-canvas visual parity still to verify.
-- **Phaser 4 freshness** — v4 is newer than the widely known v3; pin 4.3.0 and rely on the shipped `types/phaser.d.ts` + `skills/` docs. Do not copy v3-only APIs.
-- **Bundle weight** — 411 KB gzip Phaser on first load; service-worker precache solves repeat visits; keep an eye on mobile cold start.
-- **Generator parity** — any future generator change must be a deliberate versioned decision (save compatibility), not an accident. The parity test only samples 15 levels; re-run a full 100-level check before cutover.
-- **Scope** — Phases 2–4 are done; Phase 5 (verification/cutover) remains. Keep the pure engine and its tests green at every step so the game is always playable.
+- **Hi-DPI crispness** — resolved in Phase 1 (`Scale.NONE` + manual backing store at capped DPR2, world scaled by DPR); Phase 5 confirms a DPR3 phone is capped at 2× (canvas 780×1688). Physical-device visual spot-check still pending.
+- **WebGL fallback** — Canvas renderer in 4.3 lacks filters/lighting/gradients; `Phaser.AUTO` is kept with a toast notice when falling back; flat-canvas visual parity still to verify.
+- **Phaser 4 freshness** — v4 is newer than the widely known v3; pinned 4.3.0 and documented against the shipped types; do not copy v3-only APIs.
+- **Bundle weight** — measured initial transfer **513.0 KB gzip** (raw 1839.1 KB, 34 runtime files; Phaser 401.1 KB gzip level 9) against the 600 KB budget; service-worker precache covers repeat visits. Cold start on a mid-range phone remains a hardware check.
+- **Generator parity** — any future generator change must be a deliberate versioned decision (save compatibility), not an accident. All 100 levels are now guarded by `test/fixtures/legacy-levels.json` + `test/parity.test.mjs`.
+- **Real-device performance** — headless SwiftShader renders ~10 fps so it cannot validate the 60 fps phone target; measured JS proxies are well inside budget, and a physical mid-range phone check is the remaining open item (HANDOFF §16).
+- **Scope** — Phases 0–5 are complete; v2 is live at the repo root. Keep the pure engine and its tests green at every step so the game is always playable.
 
 **Decisions to confirm with the owner (defaults chosen)**
 
@@ -288,25 +308,35 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 
 ## 10. What exists on this branch right now
 
-- `v2/vendor/phaser/` — Phaser 4.3.0 ESM + licence (from npm `phaser@4.3.0`).
-- `v2/src/engine/` — the complete pure rules engine, generator, solver/bots, economy, module worker + client, exported via `index.js`.
-- `v2/src/state/save.js` — save defaults/validation/two-store persistence with injectable storage.
-- `v2/src/game/context.js`, `v2/src/game/session.js` — full `GameSession` controller (load/resume replay, tryMove with busy gate, tagged undo, restart, hover/focus/confirm, helpers, async hint, persist callback, events) shared by the DOM HUD and scene.
-- `v2/src/audio/AudioSys.js` — legacy Web Audio synth port (`AudioSystem`, singleton `audio`, `vibrate`), injectable env, Node-safe.
-- `v2/src/render/layout.js`, `palettes.js`, `textures.js`, `motion.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker (incl. white FX sprites), the `MotionDirector` (hops, lantern pops, lane refills, pip pulse, rejects, reveal/gate, helper whistle/spare/hint FX, event audio, win cascade, reduced path, counters) and the live Phaser `GameScene` (scenery, river lanes with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, DPR-aware resize, pointer + keyboard input, `H` hint / `R` restart).
-- `v2/index.html`, `v2/styles.css`, `v2/src/main.js` — app shell with title/map/shop/settings/how screens, game screen with DOM HUD (level/place, mode label, meta chips, streak badge, next-colour dot, lanterns left, free mats, moves, Undo/Restart/Pause), helper dock (spare mat / whistle / hint with badges), mode bar (journey/nightly/endless), dock hint, toast, tooltip, restart, win (mascot, stars, Next/Map/Replay/Title), stuck (spare/undo/restart/close), pause and reset dialogs, aria live, loading overlay; default title boot plus `?level=N` and `?mode=nightly|endless` deep links; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`, `window.__audio`.
-- `v2/src/ui/model.js`, `previews.js`, `screens.js` — pure shop/exchange/purchase/equip/map model (DOM-free, unit tested), canvas previews for shop/how/mascot from baked Phaser textures, and the DOM screens + dialog wiring (title, map, shop, settings, how-to, pause, reset).
-- `v2/src/platform/pwa.js` — install prompt, iOS hint, service worker registration, waiting/installed update detection and `SKIP_WAITING` + reload.
-- `v2/sw.js`, `v2/manifest.webmanifest`, icons and `v2/panda.png` — versioned service worker precache (`lantern-tumble-v2-p4-1`, every runtime file incl. all `src/**` modules), installable manifest (standalone, svg/192/512/maskable icons), and optional custom panda artwork.
-- `v2/src/render/textures.js` — also bakes versioned custom panda CanvasTextures when `panda.png` is active (`panda_custom_<v>_<colour>` with team scarf painted over).
-- `v2/test/engine.test.mjs` — 15/15 pass.
-- `v2/test/layout.test.mjs` — 7/7 pass.
-- `v2/test/smoke.cjs` — 15/15 pass (boot, Phaser 4.3.0 WebGL, worker, level 1 state, scene layers/views, HUD, DPR1 canvas, resize, screenshots).
-- `v2/test/phase1.cjs` — 69/69 pass (DPR2 render + hover preview + resize + stuck dialog; mouse/keyboard play with undo/restart/busy gate/win/next level/save; unreduced choreography; mobile touch layout/tap/remembered press on drift; confirm mode; cosmetics; level 31 rocks/gates/sleepers/reject toast; level 70 twin rivers/3 mats).
-- `v2/test/phase2.cjs` — 49/49 pass (FX textures/emitters/lanes; unreduced hop chain + busy gate + counters + FX cleanup; blocked/sleepy/noMat rejects; reveal x2 + gateOpen; full unreduced win cascade + lightened dialog backdrop + exact cascade totals; reduced path + direct lane pop + resize during move + reduced win; twin-river lane pops/reveal/gate).
-- `v2/test/phase3-unit.test.mjs` — 4 tests: fake AudioContext buses/settings/SFX/music, economy helpers (`dailyNumber`, `journeyContinueLevel`, `endlessStart`, `levelDone`, `starsFor`, `restartCharge`), 5-mat layout fit.
-- `v2/test/phase3.cjs` — 64/64 pass (A helpers spare/hint/fallback/inventory, B whistle unreduced + undo, C tooltips order/seen/Escape/move trigger, D journey win/2-star/replay/half-reward/next, E nightly fixed date/streak/current preserved/continue journey, F endless deep link/best/next/switch, G restart charge dialog/keep/pay/refusal/cleared free, H autosave/resume reload/undo after reload/fresh, I fake audio unlock/buses/mute/SFX-only).
-- `v2/test/phase4-unit.test.mjs` — 7 tests: 20-item catalogue/prices/statuses, exchange math/refusals, buy/equip rules, baseline ownership, map unlock/current/stars, manifest+icons+SW CORE coverage, PWA install/update plumbing with fake env.
-- `v2/test/phase4.cjs` — 88/88 pass (A title boot/mascot/badges/Nightly/Endless/Play/deep link, B map 10×10 nodes/stars/locked click/load level, C shop 20 painted previews/exchange 1,10,All/purchases/equip/persistence/board appearance, D settings persistence/custom panda note+textures/large symbols/reduced/reset keep+reload, E pause P/Escape/restart link/How/Quit/resume/paid restart/win Map+Title/winQuit, F how-to diagram+copy, G manifest/icons/SW cache/install prompt/update hidden/offline reload+level, H phone 390×844@2x title/map/shop/settings/how/game fit + screenshots).
-- `v2/test/sw-update.cjs` — 9/9 pass on a temp copy of `v2/` (initial cache version, button appears on new worker, tap reloads to new build/cache, update hidden again, no page errors).
-- `v2/test/parity.cjs` — 15/15 sampled levels byte-identical to legacy `findLevel()`.
+The v2 build is at the repo root (no `v2/` directory any more).
+
+- `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest`, icons, `panda.png` — the shippable static site.
+- `vendor/phaser/` — Phaser 4.3.0 ESM + licence (from npm `phaser@4.3.0`).
+- `src/engine/` — the complete pure rules engine, generator, solver/bots, economy, native module worker + client, exported via `index.js`.
+- `src/state/save.js` — save defaults/validation/two-store persistence with injectable storage.
+- `src/game/context.js`, `src/game/session.js` — full `GameSession` controller (load/resume replay, tryMove with busy gate, tagged undo, restart, hover/focus/confirm, helpers, async hint, persist callback, events) shared by the DOM HUD and scene.
+- `src/audio/AudioSys.js` — legacy Web Audio synth port (`AudioSystem`, singleton `audio`, `vibrate`), injectable env, Node-safe.
+- `src/render/layout.js`, `palettes.js`, `textures.js`, `motion.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker (incl. white FX sprites and versioned custom panda textures), the `MotionDirector` (hops, lantern pops, lane refills, pip pulse, rejects, reveal/gate, helper whistle/spare/hint FX, event audio, win cascade, reduced path, counters) and the live Phaser `GameScene` (11 layers, scenery, river lanes with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, DPR-aware resize, pointer + keyboard input, `H` hint / `R` restart).
+- `src/main.js`, `src/ui/model.js`, `previews.js`, `screens.js` — app shell with title/map/shop/settings/how screens, game screen with DOM HUD, helper dock, mode bar, dock hint, toast, tooltip, restart, win, stuck, pause and reset dialogs, aria live, loading overlay; default title boot plus `?level=N` and `?mode=nightly|endless` deep links; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`, `window.__audio`.
+- `src/platform/pwa.js` — install prompt, iOS hint, service worker registration, waiting/installed update detection and `SKIP_WAITING` + reload.
+- `sw.js` — versioned precache `lantern-tumble-v2-1` covering every runtime file incl. all `src/**` modules and vendor Phaser, `Promise.allSettled` install, `SKIP_WAITING`, old-cache cleanup + `clients.claim()`, network-first navigation, cache-first assets. `manifest.webmanifest` — standalone/portrait/theme metadata + icons.
+- `test/engine.test.mjs` — 15/15 pass.
+- `test/layout.test.mjs` — 7/7 pass.
+- `test/phase3-unit.test.mjs` — 4 tests: fake AudioContext buses/settings/SFX/music, economy helpers, 5-mat layout fit.
+- `test/phase4-unit.test.mjs` — 7 tests: catalogue/prices/statuses, exchange, buy/equip, baseline ownership, map unlock/current/stars, manifest+icons+SW CORE coverage, PWA install/update plumbing.
+- `test/parity.test.mjs` — 4 tests: 100-level frozen legacy fixture coverage, byte-identical state+solution, stored solutions replay to wins, lantern totals = mat capacities.
+- `test/fixtures/legacy-levels.json` — levels 1–100 with `stateSha256`, `solutionSha256`, `solutionLength` captured from the legacy build.
+- `test/smoke.cjs` — 15/15 pass (boot, Phaser 4.3.0 WebGL, worker, level 1 state, scene layers/views, HUD, DPR1 canvas, resize, screenshots).
+- `test/phase1.cjs` — 69/69 pass.
+- `test/phase2.cjs` — 49/49 pass.
+- `test/phase3.cjs` — 64/64 pass.
+- `test/phase4.cjs` — 88/88 pass.
+- `test/phase5.cjs` — 43/43 pass (performance budget + accessibility/touch audit).
+- `test/e2e.cjs` — 56/56 pass (ported legacy e2e).
+- `test/nightly.cjs` — 17/17 pass (ported nightly playthrough by tapping).
+- `test/persist.cjs` — 3/3 pass (ported persistence).
+- `test/mobile.cjs` — 20/20 pass on iPhone 13 + 360×640 profiles.
+- `test/sw-update.cjs` — 9/9 pass on a temp runtime copy (port 8132).
+- `test/playtest.mjs` — pure-Node port of legacy difficulty playtest; solvable 100/100, band table matches §6.
+- `package.json` — scripts (`npm test`, `npm run serve`, suite runners) + pinned phaser provenance.
+- Removed at cutover: legacy single-file `index.html`, legacy tests, `make-icons.html`, `hero.png`, `icon-512(1).png`, `v2/`. Kept on purpose: `download*.png`, `patch.py`.

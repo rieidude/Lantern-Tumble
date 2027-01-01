@@ -3,11 +3,11 @@
 // autosave/resume in the live v2 app.
 // Requires Playwright and a static server for the repo root on port 8123:
 //   python3 -m http.server 8123 --directory . &
-//   NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase3.cjs
+//   NODE_PATH=/tmp/pwrun/node_modules node test/phase3.cjs
 const { chromium } = require("playwright");
 const fs = require("fs");
 
-const BASE = process.env.V2_URL || "http://localhost:8123/v2/";
+const BASE = process.env.GAME_URL || process.env.V2_URL || "http://localhost:8123/";
 const SHOTS = process.env.V2_SHOTS || "/tmp/v2-phase3";
 const SAVE_KEY = "lanternTumble.save.v1";
 fs.mkdirSync(SHOTS, { recursive: true });

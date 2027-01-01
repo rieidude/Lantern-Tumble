@@ -250,6 +250,7 @@ export class GameScene extends Phaser.Scene {
       canvas.style.width = W + "px";
       canvas.style.height = H + "px";
       if (!canvas.hasAttribute("aria-label")) canvas.setAttribute("aria-label", "Lantern Tumble game board");
+      if (!canvas.hasAttribute("role")) canvas.setAttribute("role", "img");
     }
     this.W = W; this.H = H; this.dpr = dpr;
     this.world.setScale(dpr);

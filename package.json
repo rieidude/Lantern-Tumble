@@ -1,0 +1,27 @@
+{
+  "name": "lantern-tumble",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Lantern Tumble: a calm colour-matching escape puzzle built with Phaser 4 and native ES modules, no build step.",
+  "scripts": {
+    "test": "node --test test/engine.test.mjs test/layout.test.mjs test/phase3-unit.test.mjs test/phase4-unit.test.mjs test/parity.test.mjs",
+    "serve": "python3 -m http.server 8123 --directory .",
+    "test:browser": "node test/smoke.cjs",
+    "test:phase1": "node test/phase1.cjs",
+    "test:phase2": "node test/phase2.cjs",
+    "test:phase3": "node test/phase3.cjs",
+    "test:phase4": "node test/phase4.cjs",
+    "test:phase5": "node test/phase5.cjs",
+    "test:e2e": "node test/e2e.cjs",
+    "test:nightly": "node test/nightly.cjs",
+    "test:persist": "node test/persist.cjs",
+    "test:mobile": "node test/mobile.cjs",
+    "test:playtest": "node test/playtest.mjs",
+    "test:sw": "node test/sw-update.cjs",
+    "test:parity": "node --test test/parity.test.mjs"
+  },
+  "dependencies": {
+    "phaser": "4.3.0"
+  }
+}

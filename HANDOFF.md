@@ -1,25 +1,30 @@
 # Lantern Tumble — Handoff Document
 
-> **v2 graphics recode (branch `recode/v2-graphics`):** the legacy game below
-> is untouched and still the live build. The recode plan and Phaser 4 scaffold
-> live in [`RECODE_PLAN.md`](RECODE_PLAN.md) and [`v2/`](v2/README.md).
+> **v2 is live at the repo root (branch `recode/v2-graphics`).** Phase 5
+> ("Verification & cutover") is complete: the Phaser 4.3 recode that used to
+> live in `v2/` was promoted to the repo root, the legacy `index.html`,
+> legacy Playwright scripts and `make-icons.html` were removed, and every
+> suite was re-run against the root build. See
+> [`RECODE_PLAN.md`](RECODE_PLAN.md) for the full recode history.
 >
-> **Status:** Reworked and verified. The board renders on a correct pointy-top
-> hex grid, the travel direction is drawn as a bold arrow on every troupe,
-> hovering a troupe previews exactly where it will land, and the game screen
-> has a live HUD plus a rewritten, accurate "How to play".
+> **What changed:** the board is now rendered by Phaser 4.3.0 (vendored ESM,
+> no build step) while the rules engine, generator, solver, economy, save
+> format and the 100 levels are byte-for-byte identical to legacy (guarded by
+> a frozen 100-level parity fixture). Screens, dialogs and the HUD stay
+> semantic DOM.
 >
-> The **late-game difficulty is now playtested and targeted per level**
-> (§6 "Difficulty targeting"), and **every shop item has real artwork** — all
-> six lantern shapes and all six mat weaves are actually drawn, and the shop
-> shows a preview of each item (§11).
+> **Verification:** `npm test` 37/37 node tests, plus browser suites —
+> smoke 15, phase1 69, phase2 49, phase3 64, phase4 88, phase5 43,
+> e2e 56, nightly 17, persist 3, mobile 20, sw-update 9 — and playtest
+> 100/100 solvable. See §12 for commands.
 >
-> Three latent bugs that broke the game were also found and fixed while
-> testing — see §13 "Bugs found and fixed in this pass".
->
-> **Read this first.** The game is a single ~98 KB `index.html` (1257 lines).
-> No build step, no framework, no network calls. Everything below is grounded
-> in the current files.
+> **Read this first.** The game is a static site rooted at this folder:
+> `index.html` + `styles.css` + `sw.js` + `manifest.webmanifest` + `src/**`
+> + `vendor/phaser/`. No build step, no framework, no runtime network calls.
+> Sections §5, §6, §7, §7a and §11 describe rules, generation, save format and
+> economy that are unchanged from legacy; §4, §8, §9, §12 and §14–§16 describe
+> the v2 architecture and test setup. §13 records legacy bug fixes that are
+> now all covered by the automated suites.
 
 ---
 
@@ -54,7 +59,6 @@ pause, progress auto-save, Web Audio music/SFX, vibration, install prompt.
 python3 -m http.server 8000
 # open http://localhost:8000/           (http or https only — service worker
 #                                       does NOT work from file://)
-# self-tests: http://localhost:8000/?test=1
 ```
 
 **Deploy:** upload the whole folder to any static host (GitHub Pages, Netlify,
@@ -64,114 +68,136 @@ Vercel, itch.io). All paths are relative, so it works from a subfolder.
 (appears when `beforeinstallprompt` fires). iPhone/iPad — Safari → Share → Add
 to Home Screen.
 
-**Icons:** `make-icons.html` generates `icon-192.png`, `icon-512.png`,
-`icon-maskable-512.png`, `apple-touch-icon.png` and `favicon-32.png` from
-`hero.png` (or from any image you drop on it). Those PNGs **are now generated
-and shipped** — the manifest points at real files. Re-run the maker whenever
-`hero.png` changes.
+**Deep links:** `?level=N` boots straight into journey level N,
+`?mode=nightly` into tonight's nightly, `?mode=endless` into endless at the
+best-level start. Unknown query parameters never touch the save.
 
-**Panda artwork:** the same page exports the panda designs as a transparent
-`panda.png`. Save it next to `index.html` and switch on **Settings → Custom
-panda artwork** and the game draws that panda everywhere.
+**Icons:** `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
+`apple-touch-icon.png` and `favicon-32.png` are generated and shipped; the
+manifest points at real files. The legacy `make-icons.html` / `hero.png` were
+removed at cutover — the title mascot is drawn procedurally in v2.
+
+**Panda artwork:** the folder ships a transparent `panda.png`. The five shop
+panda designs stay the default; switch on **Settings → Custom panda artwork**
+and the game draws `panda.png` everywhere on the board (with the team colour
+painted over it). The file is only requested when the toggle is on.
 
 ---
 
 ## 3. File inventory
 
-| File | Purpose | Ship it? |
+| Path | Purpose | Ship it? |
 |---|---|---|
-| `index.html` | **Everything:** CSS, markup, rules engine, generator, renderer, input, audio, screens, boot, self-tests. | Yes — the game |
-| `hero.png` | Mascot artwork shown on title and win screens. If missing, a drawn panda is used automatically. | Yes |
-| `icon.svg` | Vector fallback icon. | Yes |
-| `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` | Generated app icons (from `hero.png` by `make-icons.html`). Referenced by the manifest. | Yes |
-| `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
-| `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
+| `index.html` | App shell: import map (`phaser` → `vendor/phaser/phaser.esm.min.js`), all DOM screens/dialogs/HUD markup. | Yes — the game |
+| `styles.css` | All UI styling (screens, HUD, dialogs, responsive layout, focus-visible). | Yes — the game |
+| `src/` | Application ES modules — see §4 for the module map. | Yes — the game |
+| `vendor/phaser/phaser.esm.min.js`, `LICENSE.md` | Vendored Phaser 4.3.0 ESM bundle (MIT). | Yes — the game |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v13`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned precache (`lantern-tumble-v2-1`), `Promise.allSettled` install, `SKIP_WAITING`, network-first navigation, cache-first assets. | Yes |
+| `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `favicon-32.png` | App icons (already generated; referenced by manifest and HTML). | Yes |
+| `panda.png` | Optional custom panda artwork (Settings toggle). Only fetched when enabled. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
-| `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
-| `nightly-test.js` | Playwright script that plays tonight's nightly level to a win **by tapping** the troupes, and checks the win dialog, the reward and the way back onto the journey (see §12). | No (dev) |
-| `persist-test.js` | Playwright persistence script: reloads the page and checks that coins, bamboo and purchases survive, that the `?test=1` page does not wipe the save, and that the mirror works when `localStorage` is blocked. | No (dev) |
-| `sw-update-test.js` | Playwright script for the **"Update ready - tap to refresh"** button: serves a throw-away copy of the game on its own port and checks the whole update flow (see §12). | No (dev) |
-| `playtest.js` | Playwright difficulty playtest harness (see §12). Measures all 100 levels with the engine's own bots. | No (dev) |
-| `mobile-playtest.js` | Playwright phone playtest (see §12): emulated iPhone + 360×640 phone, touch input, shop and custom panda checks. | No (dev) |
+| `RECODE_PLAN.md` | v2 recode plan, phase history, audit findings and verification record. | Yes (dev) |
+| `package.json` | Scripts (`npm test`, `npm run serve`, suite runners) + pinned `phaser@4.3.0` provenance. Not needed to run. | No (dev) |
+| `test/` | Node tests (`*.test.mjs`), Playwright suites (`*.cjs`), `playtest.mjs`, `fixtures/legacy-levels.json`. | No (dev) |
 | `download*.png`, `patch.py` | Source artwork and an old patch script from earlier sessions. No effect on the game. Kept on purpose — do not delete. | No (kept) |
+
+**Removed at the Phase 5 cutover:** the legacy single-file `index.html`,
+legacy `sw.js` / `manifest.webmanifest` (both replaced by v2),
+`playwright-e2e.js`, `nightly-test.js`, `persist-test.js`,
+`sw-update-test.js`, `mobile-playtest.js`, `playtest.js`,
+`make-icons.html`, `hero.png`, `icon-512(1).png` and the `v2/` staging
+directory. The legacy test scripts were ported 1:1 to `test/` (§12).
 
 ---
 
-## 4. Architecture
+## 4. Architecture (v2)
 
-One `<script>` block at the end of `index.html`, in this layer order. Keep new
-code in the right layer; the layering is the main design decision.
+Static ES modules loaded directly by the browser — no bundler, no build step.
+`index.html` carries an import map so `import Phaser from "phaser"` resolves
+to the vendored Phaser 4.3.0 ESM bundle. Every module is loaded from the same
+origin and precached by `sw.js`.
 
-1. **CONFIG** (top of script): constants — `DIRS`, `COLOURS`, `CAP`
-   (`{1:2, 2:4, 3:6}`), `PLACES` (10 names), `TIPS`, `SHAPES`, `PATTERNS`.
-2. **SEEDED RANDOM**: `mulberry32`, `rngInt`, `rngPick`, `shuffle`,
-   `keyCell`, `neighboursOf`.
-3. **HEX MATHS**: `cellsOf`, `inGrid`, `pathCells`, `occSet`,
-   `blockedWith`, `blockedReason`, `countMovable`, `adjacentEmpty`,
-   `cloneState`, `stateKey`.
-4. **RULES ENGINE (pure)**: no DOM, no time, no randomness. `applyMove`,
-   `resolveRiver`, `computeStatus`, `wakeSleepy`, `placeOnMat`,
-   `afterLeaving`, `movableIds`, `matsCap`.
-5. **GENERATOR**: `levelParams`, `emptyCells`, `greedyOrder`,
-   `greedyClearable`, `placeTroupes`, `buildRiver`, `replayMoves`,
-   `generateLevel`, `findLevel`, `verifyLevel`, `handLevel1`, `handLevel2`.
-6. **SOLVER & BOT**: `solve`, `playBot`, `botPlays`, `botWinRateN`,
-   `botScore`, `bandTarget`, `bandLength`.
-7. **WORKER**: `workerSrc` is built from `Function.prototype.toString()` of the
-   engine + generator functions, so **edits to those functions are mirrored
-   automatically** — but you must add any **new** function to the `fns` array
-   in `workerSrc`, or the worker will throw a `ReferenceError` and silently
-   fall back to the main thread. `startWorker()` is called from `boot()`.
-8. **STORAGE**: `defaultSave`, `loadSave`, `saveSave`, `persistProgress`,
-   `SAVE`.
-9. **RENDERER**: canvas 2D. `resizeCanvas`, `layout`, `hexToPixel` /
-   `pixelToHex`, `hexPath`, `drawPanda`, `drawLantern`, `drawMat`,
-   `drawGate`, `drawRock`, `drawBlanket`, `drawDirArrow`, `drawPlaceBG`,
-   `drawRiverBase`, `drawRiverLights`, `drawMeadow`, `drawHill`,
-   `drawVignette`, `drawFireflies`, `drawObstacles`, `drawTroupes`,
-   `drawPreview`, `drawMats`, `drawProgress`, `drawConfirm`, `drawAnim`,
-   `updateHud`, `drawHow`, `bakeBackground`, `render`,
-   `loop`/`startLoop`/`stopLoop`.
-10. **ANIMATION QUEUE**: `animate(events, after)` / `playEvent`.
-11. **GAME FLOW**: `requestMove`, `commitMove`, `checkEnd`, `onWin`,
-    `doUndo`, `pushUndo`, `useSpareMat`, `useWhistle`, `useHint`,
-    `solutionHint`, `loadLevel`, `pregenNext`, `checkTooltips`.
-12. **SCREENS**: `showScreen`, `renderHelpers`, `showWin`/`hideWin`,
-    `showStuck`/`hideStuck`, `showTooltip`/`hideTooltip`,
-    `showPause`/`hidePause`, `showShop`, `showSettings`, `drawMap`,
-    `drawFallbackHero`, `toast`, `announce`, `vibrate`, `refreshBadges`.
-13. **INPUT**: canvas pointer handlers, keyboard handler.
-14. **AUDIO**: `AudioSys` — Web Audio synth, `init`/`resume` on first gesture.
-15. **BOOT**: `boot()` on `DOMContentLoaded` — hero probe, `startWorker()`,
-    then wires every button via `on(id, fn)`.
-16. **SELF-TESTS**: `runTests()` — runs only when `?test=1`.
+**Layers**
 
-Screens are `<section class="screen">` elements toggled with an `active` class;
-dialogs use a `show` class. Screens: `titleScreen`, `gameScreen`,
-`mapScreen`, `shopScreen`, `settingsScreen`, `howScreen`. Dialogs:
-`winDlg`, `stuckDlg`, `pauseDlg`, `tooltip`, `resetDlg`.
+- **DOM shell (`index.html`, `styles.css`):** title, map, shop, settings and
+  how-to screens, plus the game screen's HUD, helper dock, mode bar, dialogs,
+  toast and aria-live regions. Phaser owns only the board canvas inside
+  `#stage`.
+- **Boot & UI (`src/main.js`, `src/ui/*`):** `main.js` creates the save store
+  and session, starts the worker, builds the DOM screens, wires every
+  button/checkbox/key, boots `Phaser.Game`, applies deep links (`?level=N`,
+  `?mode=nightly|endless`), tooltips and HUD refresh. `ui/model.js` is pure
+  shop/map/exchange logic (DOM-free, unit tested), `ui/previews.js` draws
+  canvas shop/how/mascot previews from the baked Phaser textures, and
+  `ui/screens.js` renders and wires the DOM screens and dialogs.
+- **Engine (`src/engine/`) — pure, DOM-free, Node + browser + worker:**
+  `config.js`, `rng.js`, `hex.js`, `rules.js`, `solver.js`, `generator.js`,
+  `economy.js`; `worker.js` is a native module worker that imports the engine
+  modules directly (no `Function.toString` mirror list any more); `client.js`
+  wraps worker calls with a main-thread fallback; `index.js` re-exports the
+  public API.
+- **State (`src/state/save.js`):** `defaultSave`, `sanitizeSave`,
+  `createSaveStore(env)` — same two storage keys and newest-wins mirror as
+  legacy (§7).
+- **Game controller (`src/game/context.js`, `src/game/session.js`):**
+  `GameSession` owns the run state (`window.__session`): load/resume replay,
+  `tryMove` (busy-gated), tagged undo, restart (with charge), helpers (spare
+  mat, whistle, worker hint), hover/focus/confirm, tooltip tracking,
+  autosave/persist callback and events. `context.js` shares
+  `{ session, save }` with the scene and UI.
+- **Renderer (`src/render/`):** `layout.js` (pure hex layout / fit maths),
+  `palettes.js` (10 place palettes), `textures.js` (2× procedural texture
+  baker: tiles, pandas, lanterns, mats, props, FX sprites, custom panda),
+  `motion.js` (`MotionDirector`: hop/land/collect/depart/reveal/gate/reject
+  choreography, win cascade, reduced-motion path, audio hooks, counters),
+  `GameScene.js` (Phaser scene: 11 layers, scenery, river lanes with NEXT
+  ring, mats, troupes, previews, pointer + keyboard input, DPR-aware resize;
+  exposes `window.__scene`).
+- **Audio (`src/audio/AudioSys.js`):** legacy Web Audio synth port with
+  injectable env, two buses (`musicGain`, `sfxGain`) and `vibrate`.
+- **PWA (`src/platform/pwa.js`):** install prompt, iOS hint, service worker
+  registration, waiting/installed detection, `updateApp()` → `SKIP_WAITING`
+  + reload.
 
-**IDs bound by `boot()` (via `on(id, fn)`):** `btnPlay`, `btnNightly`,
-`btnMap`, `btnShop`, `btnHow`, `btnSettings`, `btnInstall`, `btnUpdate`,
-`mapBack`, `shopBack`, `setBack`, `howBack`, `howGotIt`, `btnPause`,
-`btnRestart`, `hUndo`, `hSpare`, `hWhistle`, `hHint`, `pauseResume`,
-`pauseRestart`, `pauseHow`, `pauseQuit`, `winNext`, `winMap`, `winReplay`,
-`winQuit`, `stuckUndo`, `stuckSpare`, `stuckRestart`, `stuckClose`,
-`btnReset`, `resetYes`, `resetNo`. `btnEndless` is bound separately (it has
-extra enable logic).
-**Settings checkboxes** (`bindSet`): `setMusic`, `setSound`, `setVibe`,
-`setConfirm`, `setSymbols`, `setMotion`.
-**HUD / other ids:** `levelTitle`, `levelHintText`, `hudLeft`, `hudNext`,
-`hudMats`, `moveCount`, `undoCount`, `spareCount`, `whistleCount`,
-`hintCount`, `bambooTop`, `bambooGame`, `coinTop`, `coinMap`, `coinShop`,
-`coinGame`, `shopExchange`, `exchangeNote`,
-`starsGame`, `streakBadge`, `pauseInfo`, `winTitle`, `winStars`, `winText`,
-`winHero`, `tooltipBody`, `ariaLive`, `toast`, `heroImg`, `heroFallback`,
-`placeList`, `shopHelpers`, `shopShapes`, `shopPatterns`, `howCanvas`,
-`stageWrap`, `game`.
+**Runtime hooks (used by tests):** `window.__app` (boot state, screens,
+phaser game, worker, renderer, level/mode, genMs), `window.__session`
+(save/state/startState/solution/moves/history/undoStack/helpers/settings/
+canAct and controller methods), `window.__scene` (layout, views, layers,
+motion, syncPreview, refreshAppearance, textures), `window.__audio`,
+`window.__game`.
+
+**Boundary rules**
+
+- `engine/` never imports Phaser or touches the DOM. It runs in Node tests, the browser main thread and the module worker unchanged.
+- A move is always: `applyMove(state, id) → { state, events, result }` (pure). `GameSession` swaps state, then hands `events` to the motion director; input is gated while choreography runs (same contract as legacy, §5/§9).
+- Renderer reads a *snapshot* of `state` and never mutates it.
+- The generator's RNG call order must never change — `test/parity.test.mjs` guards byte-identical states and solutions for all 100 levels against the frozen legacy fixture `test/fixtures/legacy-levels.json`.
+
+**DOM screens, dialogs and IDs** (wired in `src/main.js` and
+`src/ui/screens.js`): screens `titleScreen`, `gameScreen`, `mapScreen`,
+`shopScreen`, `settingsScreen`, `howScreen` toggled with an `active` class;
+dialogs `winDlg`, `stuckDlg`, `pauseDlg`, `restartDlg`, `resetDlg`,
+`tooltip` use a `show` class. Key controls: `btnPlay`, `btnNightly`,
+`btnEndless`, `btnMap`, `btnShop`, `btnHow`, `btnSettings`, `btnInstall`,
+`btnUpdate`, `mapBack`, `shopBack`, `setBack`, `howBack`, `howGotIt`,
+`btnPause`, `btnRestart`, `btnUndo`, `hSpare`, `hWhistle`, `hHint`,
+`pauseResume`, `pauseRestart`, `pauseHow`, `pauseQuit`, `winNext`,
+`winMap`, `winReplay`, `winQuit`, `stuckUndo`, `stuckSpare`,
+`stuckRestart`, `stuckClose`, `restartYes`, `restartNo`, `tooltipOk`,
+`btnReset`, `resetYes`, `resetNo`, `btnPrevLevel`, `btnNextLevel`,
+`modeJourney`, `modeNightly`, `modeEndless`.
+**Settings checkboxes:** `setMusic`, `setSound`, `setVibe`, `setConfirm`,
+`setSymbols`, `setMotion`, `setCustomPanda`.
+**HUD / other IDs:** `levelLabel`, `placeLabel`, `hudLeft`, `hudMats`,
+`hudMoves`, `hudNext`, `spareCount`, `whistleCount`, `hintCount`,
+`bambooTop`, `bambooGame`, `coinTop`, `coinMap`, `coinShop`, `coinGame`,
+`shopExchange`, `exchangeNote`, `starsGame`, `streakBadge`, `titleStreak`,
+`pauseInfo`, `winTitle`, `winStars`, `winText`, `winHero`, `winEyebrow`,
+`tooltipTitle`, `tooltipText`, `ariaLive`, `toast`, `heroCanvas`,
+`howCanvas`, `shopPandaNote`, `iosHint`, `loading`, `stage`, `dock`,
+`dockHint`.
 
 ---
 
@@ -301,7 +327,9 @@ by searching seeds until the level plays about right.
   `.43/.40/.37/.37` for levels 31+/46+/61+/71+) and **level 61+ uses 3 mats
   instead of 4** (`levelParams().mats`).
 
-Measured with `playtest.js` (24 runs per level, the same bot before and after):
+Measured with `test/playtest.mjs` (the pure-Node port of legacy
+`playtest.js`; 24 runs per level, the same bot before and after — re-run
+against the v2 engine in Phase 5 with identical numbers):
 
 | Band | Careful win rate (avg / min) | Length (median) | Wasted taps (avg) |
 |---|---|---|---|
@@ -431,7 +459,21 @@ catalogue is now a five-playthrough goal instead of a two-playthrough one.
 
 ---
 
-## 8. Rendering
+## 8. Rendering (v2 Phaser scene; legacy canvas notes below)
+
+> **v2 note:** the canvas-2D renderer described in this section was replaced at
+> cutover by the Phaser 4.3 scene in `src/render/GameScene.js`, the
+> `MotionDirector` in `src/render/motion.js` and the 2× texture baker in
+> `src/render/textures.js`. The geometry, layout bands, hex maths, direction
+> cues (bold arrow, dashed path preview with blocker ✖, NEXT ring), mat row,
+> progress dots and reduced-motion behaviour were all ported. Textures are
+> baked once at boot (not per frame), FX are tweened game objects, and the
+> scene keeps its 11 layers (static scenery at the back, props/mats/troupes/
+> previews in the middle, FX and ambient light at the front). Phaser 4
+> camera-wide external filters must not be used under headless SwiftShader
+> (they blank the scene) — use drawn overlays and per-object effects. The rest
+> of this section describes the legacy renderer whose maths and art the v2
+> baker preserves; consult `src/render/*` for current code.
 
 Canvas `#game`, DPR-aware resize in `resizeCanvas()`. All geometry goes
 through `hexToPixel` / `pixelToHex`.
@@ -518,7 +560,17 @@ game screen is not active or the tab is hidden.
 
 ---
 
-## 9. Input & interaction
+## 9. Input & interaction (semantics preserved in v2)
+
+> **v2 note:** interaction now goes through `GameScene` (Phaser pointer events
+> on the board, real DOM pointer/keyboard handlers for buttons and dialogs) and
+> `GameSession.tryMove()`. All of the legacy semantics below still hold and
+> are covered by the ported suites: one tap is enough on touch (pressed troupe
+> remembered across drift), busy gate during choreography, confirm mode,
+> keyboard arrows/Tab/Enter/U/H/P/Esc/R, blocked taps show a bump + toast with
+> no undo entry. `GameSession` methods are the equivalent of the legacy
+> `requestMove`/`commitMove`/`checkEnd` flow; `MotionDirector` owns the
+> animation timeline (`session.animBusy` is the busy gate).
 
 - **Pointer:** `pointerdown` records the troupe under the cursor
   (`G.hovered`) **and remembers the press** in a module-level `press`
@@ -661,170 +713,174 @@ after the player switched sound effects off.
 
 ## 12. Testing
 
-### Built-in self-tests — `http://localhost:8000/?test=1`
+Everything runs from the repo root. Node suites use the built-in `node:test`
+runner; browser suites use Playwright (installed outside the project here:
+`NODE_PATH=/tmp/pwrun/node_modules`). The browser scripts honour `GAME_URL`
+(default `http://localhost:8123/`).
 
-`runTests()` renders into a `#testResults` div. Currently **13/13 pass in
-~9 s**:
+### Unit + parity tests — `npm test`
 
-1. Levels 1–100 generate and their solutions win.
-2. Deterministic generation (same level → identical state).
-3. Lantern counts match capacities (river total == sum of `CAP[size]`).
-4. Blocked / no-mat taps leave the state unchanged.
-5. Undo restores the exact previous state.
-6. Stuck only when the mats are full and nothing matches.
-7. Removal only opens paths (a move never blocks another troupe).
-8. A corrupt save recovers to defaults.
-9. Coins and purchases survive a save/load round trip.
-10. A malformed save is repaired on load (a string or null balance, a
-    negative number, a non-array owned list).
-11. A spare mat unsticks a board with no free mat: the status flips from
-    `"stuck"` to `"playing"` and the new mat accepts a troupe
-    (`addSpareMat` + `placeOnMat`).
-12. The bamboo reward falls every five levels, the first five levels pay
-    the same, and lucky levels are never closer than five levels apart.
-13. A level you already cleared pays half, and a lucky level pays 10 extra.
+```bash
+npm test      # node --test test/engine.test.mjs test/layout.test.mjs \
+              #   test/phase3-unit.test.mjs test/phase4-unit.test.mjs \
+              #   test/parity.test.mjs
+```
 
-If you add a mechanic, add a test here. If you change the `applyMove` contract,
-update test 7 **and** every caller (`commitMove`, `buildRiver`, `loadLevel`
-replay, `askHint`).
+**37/37 pass (~12 s):**
 
-### End-to-end browser test — `playwright-e2e.js`
+- `test/engine.test.mjs` — 15 tests: legacy self-tests 1–13 ported to the pure
+  engine (100 levels generate/win, determinism, lantern/capacity totals,
+  blocked taps no-op, undo snapshot, stuck logic, removal-only-opens-paths,
+  corrupt save recovery, coin/purchase round trip, malformed save repair,
+  spare mat unstick, bamboo curve, half reward + lucky), plus save/economy
+  fallback cases.
+- `test/layout.test.mjs` — 7 tests: layout fit (incl. the 5-mat row), hex
+  conversion, legacy `DIRS` angle quirks.
+- `test/phase3-unit.test.mjs` — 4 tests: audio synth buses/mute, economy
+  helpers (`dailyNumber`, `journeyContinueLevel`, `endlessStart`,
+  `levelDone`, `starsFor`, `restartCharge`), 5-mat layout fit.
+- `test/phase4-unit.test.mjs` — 7 tests: 20-item shop catalogue/exchange/buy/
+  equip/map model, manifest + SW `CORE` coverage (asserts every
+  `src/**/*.js` is precached and `VERSION` matches
+  `lantern-tumble-v2-\d+`), PWA plumbing with a fake env.
+- `test/parity.test.mjs` — 4 tests against `test/fixtures/legacy-levels.json`
+  (100 levels): fixture covers 1–100; v2 `findLevel` produces byte-identical
+  state and solution (`stateSha256`, `solutionSha256`, `solutionLength`);
+  every stored solution replays to a win; river lantern totals equal mat
+  capacities. The fixture was captured from the legacy `index.html` before it
+  was removed, so parity is frozen forever without needing the legacy file.
 
-Headless Chromium script (54 checks): plays level 1 to a win by tapping
-troupes, checks undo, the win dialog, map/shop/settings/how-to, the shop
-previews and buying, the hint and spare-mat helpers, the pause dialog, and
-asserts **zero page errors**. It also covers the four fixes in §13a: no
-audio nodes when every sound option is off, Restart clearing the board and
-the saved moves, the bamboo→coin exchange, and the shop being paid in
-coins, plus the spare-mat regression from §13b — it fills every mat, waits
-for the stuck dialog, clicks **Spare mat** and then taps a troupe to prove
-the new mat really takes it, three scenery checks that the meadow, the sky
-and the lanterns are really painted (a blank board must not pass), and the
-bamboo economy from §7a — replaying a
-cleared level is free and pays half, restarting an uncleared level asks
-first and costs 25 coins, and a player who cannot pay is refused without
-being charged — and the nightly regression from §13d: the nightly must not
-overwrite the journey position, its win dialog must offer to continue the
-journey, and continuing must land back on the journey. Run it with
-`npm i playwright && npx playwright install chromium`, then:
+### Browser suites
+
+The static server must be running at the repo root:
 
 ```bash
 python3 -m http.server 8123 &
-node playwright-e2e.js
 ```
 
-**Re-run it after any change to `boot()`, markup IDs, input handling or the
-generator.** Note when driving the page from JS: `applyMove` returns
-`{state, result, events}`, `loadLevel` is async (await it), and input is
-ignored while `G.animBusy` is true — wait for it to clear between moves.
-
-### Nightly playthrough test — `nightly-test.js`
+Then, with Playwright available (`NODE_PATH=/tmp/pwrun/node_modules` here):
 
 ```bash
-python3 -m http.server 8123 &
-node nightly-test.js
+node test/smoke.cjs       # 15/15  boot, Phaser 4.3 WebGL, worker, level 1, layers, HUD, resize
+node test/phase1.cjs      # 69/69  renderer, input, previews, dialogs, DPR2, phone, cosmetics, complex levels
+node test/phase2.cjs      # 49/49  motion/FX director, reveals/gates, win cascade, reduced motion, resize
+node test/phase3.cjs      # 64/64  helpers, hint, tooltips, modes, restart, autosave, audio
+node test/phase4.cjs      # 88/88  title, map, shop, settings, dialogs, custom panda, PWA/offline, phone
+node test/phase5.cjs      # 43/43  perf budget + a11y audit (see below)
+node test/e2e.cjs         # 56/56  full port of legacy playwright-e2e.js (see below)
+node test/nightly.cjs     # 17/17  plays tonight's nightly to a win by tapping (see below)
+node test/persist.cjs     # 3/3    reload persistence, blocked-localStorage mirror, clear reset
+node test/mobile.cjs      # 20/20  iPhone 13 + 360×640 touch suite (see below)
+node test/sw-update.cjs   # 9/9    update button flow on a temp copy (port 8132)
 ```
 
-The nightly win used to be proved by calling `onWin()` from the console,
-which skipped the whole game: nobody had ever played a nightly level from
-the first tap to the win dialog. This script (17 checks) opens tonight's
-nightly level with the real **Nightly Lantern** button and taps every
-troupe of the solution with the mouse, waiting for each move to land
-before the next tap. It then checks that the board really is won (no
-troupes left, no lanterns left, empty mats), that the win dialog appears
-and offers **Continue journey**, that the bamboo reward, the streak and
-"cleared today" were recorded, that the nightly did **not** overwrite the
-journey position, and that the dialog's button drops the player back
-onto the journey.
+`test/sw-update.cjs` copies only the shipped runtime files (`index.html`,
+`styles.css`, `manifest.webmanifest`, `sw.js`, icons, `panda.png`, `src/`,
+`vendor/`) into a temp dir served on port 8132 — the project files and the
+real SW registration are never touched — then installs the worker, deploys a
+new build (`VERSION` → `lantern-tumble-v2-next`), checks the **Update ready**
+button appears, taps it and verifies the reload lands on the new build/cache,
+with no page errors.
 
-Two things make the taps land, and both are easy to get wrong:
+### Phase 5 audit — `test/phase5.cjs`
 
-- **Input is ignored while `G.animBusy` is true**, so the script waits for
-  the queue to drain *before* it computes the tap position.
-- **A tip modal covers the whole board**, and the one for the level is
-  raised by `checkTooltips()` *after* the animation of the previous move
-  has finished. The script therefore dismisses the tip (the same
-  **Got it** button a player would press) after every idle wait and
-  before every tap - otherwise the click is swallowed by the overlay and
-  the move never happens.
+**43/43 pass.** Two audits in one Playwright suite:
 
-Re-run it after any change to the input handling, the generator, the
-rules engine or the nightly flow.
+- **Performance:** initial transfer measured from every runtime file served —
+  **513.0 KB gzip** (raw 1839.1 KB, 34 files; Phaser 401.1 KB gzip level 9)
+  against a ≤ 600 KB budget; Phaser 4.3 WebGL + worker active; 11 scene
+  layers; title boot 404 ms headless; level 1 `genMs=3` / wall 1511 ms;
+  level 61 8×11 board all views match state; rebuild 5.2 ms; preview sync
+  0.04 ms/frame; synthetic pointer input→animation-start latency samples
+  1.50/2.30/8.50 ms, p95 8.50 ms (< 50 ms target); rAF ~10 fps informational
+  under headless SwiftShader (not a hardware 60 fps claim); DPR3 phone capped
+  at 2× canvas 780×1688.
+- **Accessibility:** `lang`/title/viewport (zoom allowed)/theme, unique IDs,
+  6 labelled screens, single `h1` on title, 6 modals `role=dialog` +
+  `aria-modal` + labelledby, 7 labelled checkboxes, live regions
+  (toast/ariaLive/HUD), `:focus-visible` rule + `<noscript>`, no `<img>`;
+  Tab → `btnPlay` shows the focus-visible ring and Enter starts the game;
+  P pauses with focus on `pauseResume`, Escape closes; map 100 labelled
+  nodes; shop 20 hidden preview canvases + labelled Buy/Equip/In-use buttons
+  + exchange labels; how-canvas `role=img` + label + headings; settings 7
+  labelled; final sweep all buttons named, all canvases hidden or role=img,
+  modals valid, IDs unique; contrast worst 6.32:1 across 12 pairs (≥ 4.5);
+  mobile title buttons ≥ 44 px, shop buttons ≥ 44×44 named with no overflow,
+  back ≥ 44, checkboxes 22×22 inside ≥ 44 rows, HUD/helper/mode/prev-next
+  controls ≥ 24, canvas 390×844, zero errors.
 
-### Persistence test — `persist-test.js`
+A11y/touch fixes made for this audit: `.btn.small` and small buttons in
+screens/modals raised to 44 px min-height, shop row buttons min-width 44 px,
+shop preview canvases `aria-hidden`, shop/exchange buttons given explicit
+`aria-label`s, reset dialog focuses `resetNo`, `#howCanvas` and the stage
+canvas got `role="img"`.
+
+### Legacy e2e port — `test/e2e.cjs`
+
+Headless Chromium port of legacy `playwright-e2e.js` (56 PASS, zero page
+errors): title → Play via real pointer taps, solve level 1 / win / undo /
+win→quit, WebGL 11-layer scene + views populated, replay of a cleared level
+is free + half bamboo + half-reward text, map/shop (20 painted previews, 5
+pandas, buys, settings, how diagram, back), hint + spare (5 mats, layout fit,
+pause), audio synth node gating (on > 0, off === 0, music/SFX gains 0),
+restart dialog 25 coins / charge / reset / refusal toast, shop exchange
+1/10/All + coin buy + refusal + catalogue (460) > journey coins (93),
+spare-mat unstick via state surgery + scene level re-emit + engine
+`movableIds` real tap, nightly simulated win preserves journey + Continue
+journey, reload purchase/coin/bamboo/exchange persistence, damaged save
+repair.
+
+### Nightly playthrough — `test/nightly.cjs`
+
+**17/17 PASS.** Opens tonight's nightly level with the real **Nightly
+Lantern** button and taps every troupe of the solution with the mouse,
+waiting for each move (`waitIdle`) and dismissing any tooltip modal before
+each tap. Checks pointerup count matches, win checks (title `/nightly/i`,
+`winNext` `/continue/i` and naming the journey level, 3 stars, bamboo reward,
+`lastNightly` today, streak 1, journey preserved), and Continue journey
+returns to the journey level and hides the win dialog.
+
+### Persistence — `test/persist.cjs`
+
+**3/3 PASS.** Unknown `?test=1` query does not wipe a save; with
+`localStorage` blocked the `sessionStorage` mirror restores a purchase;
+clearing both stores resets the balance.
+
+### Mobile — `test/mobile.cjs`
+
+**20/20 PASS** on an emulated iPhone 13 (390×664, DPR 3, touch) and a 360×640
+DPR 2 small phone: shop 20 rows / 0 blank / no overflow / buttons ≥ 44×44;
+buy + equip star panda by real tap; `panda.png` fetch + Custom panda toggle
+tap + `hasCustomPandaImage`; checkbox 22×22; board custom texture keys +
+team scarf sampled on the baked texture canvas (256 scarf px); touchscreen
+tap; CDP raw instant tap + drift tap; hint focus; landscape 844×390 fit;
+pause → quit → shop; small phone previews / 44 px / board fit. Screenshots
+land in `/tmp/v2-phase5-mobile*.png`.
+
+### Difficulty playtest — `test/playtest.mjs`
+
+Pure-Node port of legacy `playtest.js` (no browser; imports the v2 engine):
+`findLevel`, `applyMove`, `movableIds`, `cloneState`, `mulberry32` and the
+same bot algorithm, band targets, output table and bands. It also validates
+that all 100 stored solutions replay to a win and exits 1 on any unsolved
+level.
 
 ```bash
-python3 -m http.server 8123 &
-node persist-test.js
+node test/playtest.mjs [fromLevel] [toLevel] [runs]   # default 1 100 24
 ```
 
-Checks that the shop state survives a page reload: a purchase, the coin
-balance, the bamboo balance and a bamboo→coin exchange all come back
-after `page.reload()`. It also asserts that running the `?test=1` self-test
-page does **not** wipe a real save, that a damaged save is repaired rather
-than passed into the shop, that the `sessionStorage` mirror restores the
-purchase when `localStorage` is blocked, and that clearing the save resets
-the balance. Last run: **3/3 PASS, no page errors**.
-
-### Service worker update test — `sw-update-test.js`
-
-```bash
-node sw-update-test.js
-```
-
-Checks the home page's **"Update ready - tap to refresh"** button. It copies
-the game into a temporary directory, serves that copy on port 8131 (the
-project files and the real service worker registration are never touched),
-installs the worker, deploys a new build, and then checks that the button
-appears, that tapping it **refreshes the page**, that the new build is live
-afterwards and that the new worker has replaced the old one. Last run:
-**7/7 PASS, no page errors**.
-
-### Difficulty playtest — `playtest.js`
-
-The other Playwright script measures how the levels actually play. It drives
-the engine's own bots over the levels and prints, per level: the solution
-length, troupe/colour/river/sleeper counts, the win rate of a **careful**
-bot, the win rate of a **careless** bot, and the average number of wasted
-(bumped) taps — then a per-band summary.
-
-```bash
-python3 -m http.server 8123 &
-node playtest.js [fromLevel] [toLevel] [runs]    # default: 1 100 24
-```
-
-The before/after numbers in §6 come from this script, run against the old and
-the new build with the **same** bot. Playwright itself is installed outside
-the project folder (`NODE_PATH=/tmp/pwrun/node_modules`) so the game folder
-stays free of `node_modules`.
-
-### Mobile playtest — `mobile-playtest.js`
-
-The desktop run cannot see touch problems, so the phone playtest drives the
-game on an emulated **iPhone 13** (390×664, DPR 3, touch) and again on a
-**360×640** small phone:
-
-```bash
-python3 -m http.server 8123 &
-node mobile-playtest.js
-```
-
-It checks that the shop scrolls without sideways overflow, that all 20 rows
-draw a preview, that the shop buttons and the settings checkbox are usable
-tap targets, that tapping buys and equips a panda design, that **Settings →
-Custom panda artwork** loads `panda.png` and the board draws it with the
-team colour still painted on top, that a touch tap still moves a troupe, that
-the hint still highlights one, and that both landscape phone and small phone
-fit. Screenshots land in `/tmp/m-*.png`.
-
-Last run: **19/19 PASS, no page errors** on the iPhone profile and the
-360×640 phone. Two of the checks are new: an instantaneous tap with no
-hold at all, and a tap whose finger drifts a few pixels before it lifts —
-both must move the troupe that was pressed.
+Full run: **solvable 100/100**; band table matches §6: 1–10 median length 7,
+careful 100/100, careless 98; 11–30 median 10, 100/96, 98; 31–50 12, 100/96,
+84; 51–70 15, 94/67, 66, taps 0.26; 71–100 16, 91/71, 59, taps 0.47.
 
 ---
 
-## 13. Bugs found and fixed in this pass
+## 13. Bugs found and fixed in this pass (legacy — historical)
+
+> These entries record fixes made to the legacy build before the v2 cutover.
+> They are retained for context; the same behaviours are guarded by the v2
+> suites in §12 (`engine`, `phase1`–`phase5`, `e2e`, `nightly`, `persist`,
+> `mobile`). The legacy single-file `index.html` no longer exists.
 
 These were all live bugs, not cosmetic:
 
@@ -999,7 +1055,7 @@ These four were live bugs reported from play:
     goes to the next endless level) and no longer steals the journey
     position either.
 
-    The whole nightly path is now covered end to end: `nightly-test.js`
+    The whole nightly path is now covered end to end: `test/nightly.cjs`
     plays tonight's nightly level to a win **by tapping** the troupes on
     the board and checks the dialog, the reward and the way back onto the
     journey (§12).
@@ -1008,104 +1064,78 @@ These four were live bugs reported from play:
 
 ## 14. Known quirks and tech debt
 
-1. **New engine functions must be added to the worker's `fns` array** in
-   `workerSrc`, otherwise the worker throws and generation silently falls
-   back to the main thread. (The functions themselves are mirrored
-   automatically via `Function.prototype.toString()`.)
-2. **The misty-reveal threshold `> 4` appears twice** (engine comment and
-   renderer). Keep them in sync.
-3. **`G.animQueue` and `G.focusIdx` are unused leftovers.** `G.focusId` is
-   the live one.
-4. **`SAVE.helpersUsed` is written in `onWin` but never read** — the real
-   counter is `G.helpersUsed`.
-5. **`endlessBest` semantics:** `winNext` in endless goes to `G.level + 1`
-   regardless of best; the boot formula is a restart heuristic, not a true
-   "continue". The endless run is not resumable at all - only the journey
-   writes `SAVE.current` (§11), so leaving an endless run and coming back
-   drops you on the journey.
-6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
-   `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v13`.
-7. **No CI.** Verification is manual (`?test=1` plus the Playwright
-   scripts in §12 - `playwright-e2e.js`, `nightly-test.js`,
-   `persist-test.js`, `sw-update-test.js`, `mobile-playtest.js`).
-8. **The generator is playtest-tuned, but the targets are hand-picked.**
-   `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
-   after changing them and compare the band table. The careful bot models a
-   *good* player; the careless bot (still winning ~59 % of late levels) is a
-   stress metric, not a target.
+1. **Engine modules are imported directly by the module worker** (`src/engine/worker.js` imports `./generator.js` and `./solver.js`). There is no `fns` mirror list any more — new engine code used by the worker simply needs to be imported/exported like any ES module.
+2. **The misty-reveal threshold is `> 4`** and now lives in one place (`src/engine/generator.js`); the renderer no longer duplicates it.
+3. **Phaser 4 camera-wide external filters** (`cameras.main.filters.external.*`) blank the scene under headless Chromium + SwiftShader. Avoid them; use drawn overlays and per-object effects (object-level internal glow works).
+4. **`endlessBest` semantics:** `winNext` in endless goes to `G.level + 1` regardless of best; the boot formula is a restart heuristic, not a true "continue". The endless run is not resumable at all — only the journey writes `SAVE.current` (§11), so leaving an endless run and coming back drops you on the journey.
+5. **Service worker versioning:** bump `VERSION` in `sw.js` whenever any shipped runtime file changes, or returning players get the stale cache. Current: `lantern-tumble-v2-1`. `test/phase4-unit.test.mjs` enforces the `lantern-tumble-v2-\d+` pattern and that every `src/**/*.js` is in `CORE`; `test/sw-update.cjs` exercises the update button.
+6. **No CI.** Verification is manual: `npm test` plus the browser suites and playtest in §12. Playwright is installed outside the repo here (`NODE_PATH=/tmp/pwrun/node_modules`); browser suites accept `GAME_URL` (default `http://localhost:8123/`).
+7. **The generator is playtest-tuned, but the targets are hand-picked.** `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `node test/playtest.mjs 1 100 24` after changing them and compare the band table. The careful bot models a *good* player; the careless bot (still winning ~59 % of late levels) is a stress metric, not a target. **Any change to generator RNG call order breaks the frozen legacy parity fixture** (`test/parity.test.mjs`) — raise it as a deliberate, save-compatible decision.
+8. **Headless performance numbers are synthetic.** Under SwiftShader the browser renders ~10 fps; `test/phase5.cjs` therefore measures JS proxies (bundle gzip, genMs, rebuild, preview sync, synthetic pointer→animation-start latency, DPR cap) rather than claiming real 60 fps. A physical-device 60 fps check is still pending.
+9. **Real-device install/offline check still pending.** PWA install/offline is covered headlessly in `phase4`/`sw-update`, but serving over HTTP(S) on a phone and confirming install + offline play is a manual last step (§16).
 
 ---
 
-## 15. Extension cookbook
+## 15. Extension cookbook (v2)
 
 ### Add a new troupe mechanic
 
-1. Add the flag to the troupe objects in `placeTroupes` and in
-   `levelParams` (when it starts appearing).
-2. Handle it in `applyMove` / `blockedReason` / `movableIds` if it affects
-   movability.
-3. Draw it in `render()` (new `drawXxx` helper next to `drawBlanket`).
-4. Add a `TIPS` entry **and** a detection rule in `checkTooltips`.
-5. Add the new function to the worker's `fns` array if it is a new top-level
-   function.
-6. Add a self-test.
+1. Add the flag to the troupe objects in `placeTroupes` and in `levelParams` (`src/engine/generator.js`) when it starts appearing.
+2. Handle it in `blockedReason` / `movableIds` / `applyMove` (`src/engine/hex.js`, `src/engine/rules.js`) if it affects movability.
+3. Give it motion in `src/render/motion.js` and visuals in `GameScene` / `src/render/textures.js` (bake new textures once at boot).
+4. Add a `TIPS` entry in `src/engine/config.js` (or `src/main.js`, where `checkTooltips` lives) and a detection rule.
+5. Add an engine test in `test/engine.test.mjs`; if it changes generator RNG order, the parity fixture must be regenerated as a deliberate, versioned decision.
+6. If the new code is used by hint/generation, make sure `src/engine/worker.js` imports/exports it (there is no `fns` array any more).
 
 ### Add a colour
 
-Add to `COLOURS` (`{ id, hex, sym, name }`), raise the colour count in
-`levelParams`, and make sure the river can hold enough of it. Symbols matter
-for colour-blind players — use distinct shapes, not just hues.
+Add to `COLOURS` (`src/engine/config.js`: `{ id, hex, sym, name }`), raise the colour count in `levelParams`, and make sure the river can hold enough of it. Symbols matter for colour-blind players — use distinct shapes, not just hues. Lantern symbols are baked in `src/render/textures.js`; symbols and palette entries flow to the DOM previews too.
 
 ### Add a lantern shape / mat pattern
 
-`SHAPES` / `PATTERNS` entries (`{ id, name, cost }`); draw the shape in
-`drawLantern`, the pattern in `drawMat`; both are picked up automatically by
-the shop. `SAVE.shape` / `SAVE.pattern` hold the active selection.
+`SHAPES` / `PATTERNS` entries (`src/engine/config.js`: `{ id, name, cost }`); draw the shape in `src/render/textures.js` / `src/ui/previews.js`, and add the mat pattern art in the texture baker. Both are picked up automatically by the shop model (`src/ui/model.js`). `test/phase4-unit.test.mjs` pins the 20-item catalogue, and `test/e2e.cjs` checks the shop totals — update those assertions if you add items. `SAVE.shape` / `SAVE.pattern` hold the active selection.
 
 ### Add a place
 
-Add a name to `PLACES` and a sky gradient pair to the array in
-`drawPlaceBG`. Places are 10 levels each; `drawMap` groups automatically.
+Add a name to `PLACES` and a palette to `PLACE_PALETTES` (`src/render/palettes.js`). Places are 10 levels each — update `paletteIndexForLevel` if the count changes; the map groups automatically.
 
 ### Tune difficulty
 
-1. Change the **target**: `bandTarget` (how often a careful player should
-   win) and `bandLength` (how many moves a level should take).
-2. Change the **board**: `levelParams` — grid, fill, colours, mats,
-   mechanics. `mats` is read in three places (`base`, `state` and
-   `levelState` in `generateLevel`); all three must agree.
-3. Re-measure with `node playtest.js 1 100 24` and compare the band summary
-   in §6. The generator picks its own seed, so a density change mostly
-   moves the *band table* rather than one level.
-4. If a level is still spiky, raise the seed count in `findLevel` rather
-   than hand-editing a single level.
+1. Change the **target**: `bandTarget` (how often a careful player should win) and `bandLength` (how many moves a level should take) in `src/engine/generator.js`.
+2. Change the **board**: `levelParams` — grid, fill, colours, mats, mechanics. `mats` is read in three places (`base`, `state` and `levelState` in `generateLevel`); all three must agree.
+3. Re-measure with `node test/playtest.mjs 1 100 24` and compare the band summary in §6.
+4. If a level is still spiky, raise the seed count in `findLevel` rather than hand-editing a single level.
+5. Any RNG-affecting change invalidates `test/fixtures/legacy-levels.json` parity — treat it as a deliberate save-compatibility decision and regenerate the fixture from a legacy build.
 
 ### Make the river more varied
 
-The river is currently one capacity block per troupe in departure order. To
-shuffle blocks, shuffle and then **re-verify by replaying the order** — the
-level must still end in a win or it is discarded.
+The river is currently one capacity block per troupe in departure order. To shuffle blocks, shuffle and then **re-verify by replaying the order** — the level must still end in a win or it is discarded.
+
+### Add or change a screen/dialog
+
+Add markup to `index.html` with stable IDs, wire it in `src/main.js` / `src/ui/screens.js`, style it in `styles.css`, and keep it reachable by keyboard (focus on open, Escape closes, 44 px touch targets, `aria-label`s on icon-only controls). `test/phase5.cjs` sweeps for unnamed buttons and invalid dialogs.
 
 ---
 
 ## 16. Release checklist
 
-- [x] `?test=1` — all 13 self-tests pass (~9 s).
-- [x] `playwright-e2e.js` — all 54 checks pass with no page errors.
-- [x] `nightly-test.js` — 17/17 checks pass with no page errors (the nightly level is won by tapping).
-- [x] `persist-test.js` — 3/3 checks pass with no page errors.
-- [x] `sw-update-test.js` — 7/7 checks pass with no page errors.
-- [x] `playtest.js` — the band table in §6 matches the current build.
-- [x] `mobile-playtest.js` — 19/19 checks pass on the iPhone and small-phone profiles.
-- [x] Shop previews — every item renders (asserted by the e2e).
-- [x] Generate PNG icons with `make-icons.html` — the PNGs are beside
-      `index.html` and the manifest points at real files.
-- [x] Bump `VERSION` in `sw.js`.
-- [ ] Delete dev residue (`download*.png`, `patch.py`) — **kept on purpose**,
-      do not delete.
-- [ ] Serve over HTTP(S), confirm the game installs and plays offline after
-      one load.
+- [x] `npm test` — 37/37 node tests pass (~12 s), incl. 100/100 frozen legacy parity.
+- [x] `node test/smoke.cjs` — 15/15.
+- [x] `node test/phase1.cjs` — 69/69.
+- [x] `node test/phase2.cjs` — 49/49.
+- [x] `node test/phase3.cjs` — 64/64.
+- [x] `node test/phase4.cjs` — 88/88.
+- [x] `node test/phase5.cjs` — 43/43 perf + a11y audit (initial transfer 513.0 KB gzip ≤ 600 KB; worst contrast 6.32:1; touch targets ≥ 44 px).
+- [x] `node test/e2e.cjs` — 56/56, no page errors.
+- [x] `node test/nightly.cjs` — 17/17, no page errors (nightly won by tapping).
+- [x] `node test/persist.cjs` — 3/3, no page errors.
+- [x] `node test/mobile.cjs` — 20/20 on iPhone 13 and 360×640 profiles, no page errors.
+- [x] `node test/sw-update.cjs` — 9/9 on a temp runtime copy.
+- [x] `node test/playtest.mjs` — 100/100 solvable; band table in §6 matches.
+- [x] `v2/` promoted to repo root; legacy files removed; `sw.js` `VERSION` = `lantern-tumble-v2-1`; every `src/**/*.js` in `CORE`.
+- [x] README, HANDOFF, RECODE_PLAN updated for v2.
+- [x] `download*.png`, `patch.py` — **kept on purpose**, do not delete.
+- [ ] Serve over HTTP(S) on a real device, confirm install + offline play after one load, and spot-check 60 fps on a mid-range phone (headless SwiftShader is not a valid fps measurement).
 
 ---
 

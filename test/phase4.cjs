@@ -3,12 +3,12 @@
 // (manifest, install prompt, service worker, offline play) and phone layout.
 // Requires Playwright and a static server for the repo root on port 8123:
 //   python3 -m http.server 8123 --directory . &
-//   NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase4.cjs
+//   NODE_PATH=/tmp/pwrun/node_modules node test/phase4.cjs
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 
-const BASE = process.env.V2_URL || "http://localhost:8123/v2/";
+const BASE = process.env.GAME_URL || process.env.V2_URL || "http://localhost:8123/";
 const SHOTS = process.env.V2_SHOTS || "/tmp/v2-phase4";
 const SAVE_KEY = "lanternTumble.save.v1";
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -1118,7 +1118,7 @@ async function scenarioG(browser) {
     return { href, status: res.status, name: j.name, short: j.short_name, display: j.display, start: j.start_url, scope: j.scope, icons };
   });
   check("G: manifest is linked, fetchable and declares the app metadata and four icons",
-    manifest.href.endsWith("/v2/manifest.webmanifest") && manifest.status === 200 &&
+    manifest.href.endsWith("/manifest.webmanifest") && manifest.status === 200 &&
       manifest.name === "Lantern Tumble" && manifest.display === "standalone" &&
       manifest.start === "./" && manifest.scope === "./" &&
       manifest.icons.length === 4 &&
@@ -1144,7 +1144,7 @@ async function scenarioG(browser) {
     "vendor/phaser/phaser.esm.min.js", "src/main.js", "src/ui/screens.js", "src/ui/model.js",
     "src/ui/previews.js", "src/platform/pwa.js", "src/render/textures.js", "src/engine/worker.js",
   ];
-  const missing = required.filter((p) => !cache.urls.some((u) => u.endsWith("/v2/" + p)));
+  const missing = required.filter((p) => !cache.urls.some((u) => u.endsWith("/" + p)));
   check("G: service worker is active, controls the page and precaches the v2 runtime into one versioned cache",
     cache.keys.length === 1 && cache.keys[0] === swVersion && cache.count >= 30 && missing.length === 0,
     JSON.stringify({ keys: cache.keys, count: cache.count, missing }));

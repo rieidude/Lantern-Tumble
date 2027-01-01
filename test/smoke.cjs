@@ -2,11 +2,11 @@
 // Requires Playwright (e.g. NODE_PATH=/tmp/pwrun/node_modules) and a static
 // server for the repo root on http://localhost:8123:
 //   python3 -m http.server 8123 --directory . &
-//   NODE_PATH=/tmp/pwrun/node_modules node v2/test/smoke.cjs
+//   NODE_PATH=/tmp/pwrun/node_modules node test/smoke.cjs
 const { chromium } = require("playwright");
 
 (async () => {
-  const url = process.env.V2_URL || "http://localhost:8123/v2/?level=1";
+  const url = process.env.V2_URL || "http://localhost:8123/?level=1";
   const shotPath = process.env.V2_SHOT || "/tmp/v2-phase1-smoke.png";
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 1 });
@@ -25,7 +25,7 @@ const { chromium } = require("playwright");
   );
 
   const probe = await page.evaluate(async () => {
-    const eng = await import(location.origin + "/v2/src/engine/index.js");
+    const eng = await import(location.origin + "/src/engine/index.js");
     const app = window.__app, s = window.__session, st = s.state, sc = window.__scene;
     const c = document.querySelector("#stage canvas");
     const left = st.rivers.reduce((a, l) => a + l.length, 0);

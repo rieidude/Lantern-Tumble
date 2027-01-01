@@ -120,6 +120,7 @@ export function createScreens(opts = {}) {
   function makeShopIcon(entry) {
     const cv = document.createElement("canvas");
     cv.className = "shopIcon";
+    cv.setAttribute("aria-hidden", "true");
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(76 * dpr);
     cv.height = Math.round(58 * dpr);
@@ -185,8 +186,11 @@ export function createScreens(opts = {}) {
       b.dataset.action = item.status.action;
       if (item.status.action === "buy") {
         b.innerHTML = item.status.cost + ' <span class="coin"></span>';
+        b.setAttribute("aria-label", "Buy " + item.name + " for " + item.status.cost + " coins");
       } else {
         b.textContent = item.status.action === "active" ? "In use ✓" : "Equip";
+        b.setAttribute("aria-label", item.status.action === "active"
+          ? item.name + " is in use" : "Equip " + item.name);
       }
       if (item.status.disabled) b.disabled = true;
       b.addEventListener("click", () => onShopClick(item));
@@ -214,18 +218,20 @@ export function createScreens(opts = {}) {
       refreshBadges();
       toast("+" + res.coins + " coins");
     };
-    const mk = (label, disabled, kind, n) => {
+    const mk = (label, disabled, kind, n, aria) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "btn ghost small";
       b.innerHTML = label;
+      b.setAttribute("aria-label", aria);
       b.disabled = disabled;
       b.addEventListener("click", () => runExchange(kind, n));
       row.appendChild(b);
     };
-    mk("1 <span class=\"coin\"></span>", !ex.can1, "single", 1);
-    mk("10 <span class=\"coin\"></span>", !ex.can10, "single", 10);
-    mk("All (" + ex.maxCoins + " <span class=\"coin\"></span>)", !ex.canAll, "all", 0);
+    mk("1 <span class=\"coin\"></span>", !ex.can1, "single", 1, "Exchange 1 coin for 10 bamboo");
+    mk("10 <span class=\"coin\"></span>", !ex.can10, "single", 10, "Exchange 10 coins for 100 bamboo");
+    mk("All (" + ex.maxCoins + " <span class=\"coin\"></span>)", !ex.canAll, "all", 0,
+      "Exchange all bamboo for " + ex.maxCoins + " coins");
     el.append(bal, row);
     const note = $("exchangeNote");
     if (note) note.textContent = ex.note;
@@ -280,7 +286,11 @@ export function createScreens(opts = {}) {
     });
   }
 
-  function showReset() { showModal($("resetDlg")); }
+  function showReset() {
+    showModal($("resetDlg"));
+    const no = $("resetNo");
+    if (no) no.focus({ preventScroll: true });
+  }
   function hideReset() { hideModal($("resetDlg")); }
 
   /* ---------------- how-to ---------------- */

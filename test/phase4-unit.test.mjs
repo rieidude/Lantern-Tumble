@@ -254,7 +254,7 @@ test("manifest, icons and service worker CORE cover the v2 runtime", () => {
   const swSrc = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const version = swSrc.match(/const VERSION\s*=\s*"([^"]+)"/);
   assert.ok(version, "sw.js must declare VERSION");
-  assert.match(version[1], /^lantern-tumble-v2-p4-\d+$/);
+  assert.match(version[1], /^lantern-tumble-v2-\d+$/);
   const coreMatch = swSrc.match(/const CORE\s*=\s*\[([\s\S]*?)\];/);
   assert.ok(coreMatch, "sw.js must declare CORE");
   const core = [...coreMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
