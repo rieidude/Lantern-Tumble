@@ -87,6 +87,7 @@ panda artwork** and the game draws that panda everywhere.
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
+| `nightly-test.js` | Playwright script that plays tonight's nightly level to a win **by tapping** the troupes, and checks the win dialog, the reward and the way back onto the journey (see §12). | No (dev) |
 | `persist-test.js` | Playwright persistence script: reloads the page and checks that coins, bamboo and purchases survive, that the `?test=1` page does not wipe the save, and that the mirror works when `localStorage` is blocked. | No (dev) |
 | `sw-update-test.js` | Playwright script for the **"Update ready - tap to refresh"** button: serves a throw-away copy of the game on its own port and checks the whole update flow (see §12). | No (dev) |
 | `playtest.js` | Playwright difficulty playtest harness (see §12). Measures all 100 levels with the engine's own bots. | No (dev) |
@@ -713,6 +714,39 @@ generator.** Note when driving the page from JS: `applyMove` returns
 `{state, result, events}`, `loadLevel` is async (await it), and input is
 ignored while `G.animBusy` is true — wait for it to clear between moves.
 
+### Nightly playthrough test — `nightly-test.js`
+
+```bash
+python3 -m http.server 8123 &
+node nightly-test.js
+```
+
+The nightly win used to be proved by calling `onWin()` from the console,
+which skipped the whole game: nobody had ever played a nightly level from
+the first tap to the win dialog. This script (17 checks) opens tonight's
+nightly level with the real **Nightly Lantern** button and taps every
+troupe of the solution with the mouse, waiting for each move to land
+before the next tap. It then checks that the board really is won (no
+troupes left, no lanterns left, empty mats), that the win dialog appears
+and offers **Continue journey**, that the bamboo reward, the streak and
+"cleared today" were recorded, that the nightly did **not** overwrite the
+journey position, and that the dialog's button drops the player back
+onto the journey.
+
+Two things make the taps land, and both are easy to get wrong:
+
+- **Input is ignored while `G.animBusy` is true**, so the script waits for
+  the queue to drain *before* it computes the tap position.
+- **A tip modal covers the whole board**, and the one for the level is
+  raised by `checkTooltips()` *after* the animation of the previous move
+  has finished. The script therefore dismisses the tip (the same
+  **Got it** button a player would press) after every idle wait and
+  before every tap - otherwise the click is swallowed by the overlay and
+  the move never happens.
+
+Re-run it after any change to the input handling, the generator, the
+rules engine or the nightly flow.
+
 ### Persistence test — `persist-test.js`
 
 ```bash
@@ -961,6 +995,11 @@ These four were live bugs reported from play:
     goes to the next endless level) and no longer steals the journey
     position either.
 
+    The whole nightly path is now covered end to end: `nightly-test.js`
+    plays tonight's nightly level to a win **by tapping** the troupes on
+    the board and checks the dialog, the reward and the way back onto the
+    journey (§12).
+
 ---
 
 ## 14. Known quirks and tech debt
@@ -983,7 +1022,9 @@ These four were live bugs reported from play:
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
    `lantern-tumble-v13`.
-7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
+7. **No CI.** Verification is manual (`?test=1` plus the Playwright
+   scripts in §12 - `playwright-e2e.js`, `nightly-test.js`,
+   `persist-test.js`, `sw-update-test.js`, `mobile-playtest.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
    after changing them and compare the band table. The careful bot models a
@@ -1048,6 +1089,7 @@ level must still end in a win or it is discarded.
 
 - [x] `?test=1` — all 13 self-tests pass (~9 s).
 - [x] `playwright-e2e.js` — all 54 checks pass with no page errors.
+- [x] `nightly-test.js` — 17/17 checks pass with no page errors (the nightly level is won by tapping).
 - [x] `persist-test.js` — 3/3 checks pass with no page errors.
 - [x] `sw-update-test.js` — 7/7 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.
