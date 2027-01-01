@@ -60,6 +60,23 @@ const ok = (name, cond, extra) => {
   ok('tapping a troupe registers a move', st.moves === 1);
   ok('the move is visible on the board', st.mats.some(m => m !== null) || st.left < 10);
 
+  // --- the scenery is really painted, not a blank board ---
+  const scenery = await page.evaluate(() => {
+    const c = document.getElementById('game'), x = c.getContext('2d');
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    let green = 0, blue = 0, warm = 0;
+    for (let i = 0; i < d.length; i += 160) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (g > r + 12 && g > b + 12) green++;        // the meadow
+      if (b > r + 18 && b > g + 6) blue++;          // the night sky
+      if (r > 150 && g > 110 && b < 130) warm++;   // the lanterns
+    }
+    return { green, blue, warm };
+  });
+  ok('the meadow is painted', scenery.green > 200, JSON.stringify(scenery));
+  ok('the night sky is painted', scenery.blue > 60, JSON.stringify(scenery));
+  ok('the lanterns are painted', scenery.warm > 15, JSON.stringify(scenery));
+
   await page.click('#hUndo');
   await page.waitForTimeout(400);
   ok('undo restores the move count', await page.evaluate(() => G.moves === 0));

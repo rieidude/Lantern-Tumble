@@ -765,17 +765,38 @@ function drawDirArrow(c,x,y,dir,colour,r){
  c.moveTo(L,0);c.lineTo(L-r*0.44,-w);c.lineTo(L-r*0.44,-w*0.42);c.lineTo(0,-w*0.42);
  c.lineTo(0,w*0.42);c.lineTo(L-r*0.44,w*0.42);c.lineTo(L-r*0.44,w);c.closePath();
  c.fill();c.stroke();c.restore()}
+/* Lighten (amt>0) or darken (amt<0) a hex colour. */
+function shade(hex,amt){const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(amt<0?v*(1+amt):v+(255-v)*amt)));
+ return "#"+(((1<<24)+(f((n>>16)&255)<<16)+(f((n>>8)&255)<<8)+f(n&255)).toString(16)).slice(1)}
 function drawLantern(c,x,y,r,colourId,misty,shape,glow){
  const col=COLOURS.find(c=>c.id===colourId)||COLOURS[0];
- if(glow){const g=c.createRadialGradient(x,y,r*.2,x,y,r*2.1);g.addColorStop(0,col.hex+"aa");g.addColorStop(1,col.hex+"00");c.fillStyle=g;c.beginPath();c.arc(x,y,r*2.1,0,Math.PI*2);c.fill()}
+ if(glow){const g=c.createRadialGradient(x,y,r*.25,x,y,r*2.4);g.addColorStop(0,col.hex+"aa");g.addColorStop(.45,col.hex+"33");g.addColorStop(1,col.hex+"00");c.fillStyle=g;c.beginPath();c.arc(x,y,r*2.4,0,Math.PI*2);c.fill()}
  c.save();c.translate(x,y);
- c.fillStyle="#3A2A20";c.fillRect(-r*.32,-r-4,r*.64,5);
- if(shape==="star"){c.fillStyle=misty?"#9aa3b2":col.hex;c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rad=i%2?r*.45:r;c.lineTo(Math.cos(a)*rad,Math.sin(a)*rad)}c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke()}
- else if(shape==="moon"){c.fillStyle=misty?"#9aa3b2":col.hex;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.arc(r*.38,-r*.25,r*.78,0,Math.PI*2,true);c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke()}
- else if(shape==="petal"){c.fillStyle=misty?"#9aa3b2":col.hex;c.beginPath();for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;const px=Math.cos(a)*r*.58,py=Math.sin(a)*r*.58;if(i===0)c.moveTo(px,py);else c.lineTo(px,py);c.quadraticCurveTo(Math.cos(a+Math.PI/5)*r*1.02,Math.sin(a+Math.PI/5)*r*1.02,Math.cos(a+Math.PI*2/5)*r*.58,Math.sin(a+Math.PI*2/5)*r*.58)}c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.fillStyle="#FBF1DC";c.beginPath();c.arc(0,0,r*.22,0,Math.PI*2);c.fill();c.stroke()}
- else if(shape==="diamond"){c.fillStyle=misty?"#9aa3b2":col.hex;c.beginPath();c.moveTo(0,-r);c.quadraticCurveTo(r*.36,-r*.36,r*.76,0);c.quadraticCurveTo(r*.36,r*.36,0,r);c.quadraticCurveTo(-r*.36,r*.36,-r*.76,0);c.quadraticCurveTo(-r*.36,-r*.36,0,-r);c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.strokeStyle="rgba(58,42,32,.45)";c.lineWidth=1;c.beginPath();c.moveTo(0,-r*.7);c.lineTo(0,r*.7);c.moveTo(-r*.56,0);c.lineTo(r*.56,0);c.stroke()}
- else if(shape==="fish"){c.fillStyle=misty?"#9aa3b2":col.hex;c.beginPath();c.moveTo(-r*.28,0);c.lineTo(-r*.92,-r*.5);c.quadraticCurveTo(-r*.74,0,-r*.92,r*.5);c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.beginPath();c.ellipse(r*.1,0,r*.72,r*.5,0,0,Math.PI*2);c.fill();c.stroke();c.fillStyle="#FBF1DC";c.beginPath();c.arc(r*.54,-r*.14,r*.12,0,Math.PI*2);c.fill();c.stroke()}
- else{c.fillStyle=misty?"#9aa3b2":col.hex;c.beginPath();c.ellipse(0,0,r,r*.82,0,0,Math.PI*2);c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.fillStyle="#ffffff";c.globalAlpha=.25;c.beginPath();c.ellipse(-r*.3,-r*.3,r*.35,r*.22,-.5,0,Math.PI*2);c.fill();c.globalAlpha=1}
+ /* the wooden cap the lantern hangs from */
+ c.fillStyle="#4A3427";
+ c.beginPath();c.moveTo(-r*.44,-r-3);c.lineTo(r*.44,-r-3);c.lineTo(r*.3,-r-6);c.lineTo(-r*.3,-r-6);c.closePath();c.fill();
+ c.strokeStyle="#2A1D14";c.lineWidth=1.2;c.stroke();
+ c.fillStyle="#5C4231";c.fillRect(-r*.3,-r-6,r*.6,2);
+ /* the paper glows from the flame inside */
+ const bg=misty?c.createLinearGradient(0,-r,0,r):c.createRadialGradient(-r*.16,-r*.24,r*.04,0,0,r*1.08);
+ if(misty){bg.addColorStop(0,"#b6c0ce");bg.addColorStop(1,"#87919f")}
+ else{bg.addColorStop(0,"#FFF6CE");bg.addColorStop(.34,col.hex);bg.addColorStop(1,shade(col.hex,-.3))}
+ if(shape==="star"){c.fillStyle=bg;c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rad=i%2?r*.45:r;c.lineTo(Math.cos(a)*rad,Math.sin(a)*rad)}c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke()}
+ else if(shape==="moon"){c.fillStyle=bg;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.arc(r*.38,-r*.25,r*.78,0,Math.PI*2,true);c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke()}
+ else if(shape==="petal"){c.fillStyle=bg;c.beginPath();for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;const px=Math.cos(a)*r*.58,py=Math.sin(a)*r*.58;if(i===0)c.moveTo(px,py);else c.lineTo(px,py);c.quadraticCurveTo(Math.cos(a+Math.PI/5)*r*1.02,Math.sin(a+Math.PI/5)*r*1.02,Math.cos(a+Math.PI*2/5)*r*.58,Math.sin(a+Math.PI*2/5)*r*.58)}c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.fillStyle="#FBF1DC";c.beginPath();c.arc(0,0,r*.22,0,Math.PI*2);c.fill();c.stroke()}
+ else if(shape==="diamond"){c.fillStyle=bg;c.beginPath();c.moveTo(0,-r);c.quadraticCurveTo(r*.36,-r*.36,r*.76,0);c.quadraticCurveTo(r*.36,r*.36,0,r);c.quadraticCurveTo(-r*.36,r*.36,-r*.76,0);c.quadraticCurveTo(-r*.36,-r*.36,0,-r);c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.strokeStyle="rgba(58,42,32,.45)";c.lineWidth=1;c.beginPath();c.moveTo(0,-r*.7);c.lineTo(0,r*.7);c.moveTo(-r*.56,0);c.lineTo(r*.56,0);c.stroke()}
+ else if(shape==="fish"){c.fillStyle=bg;c.beginPath();c.moveTo(-r*.28,0);c.lineTo(-r*.92,-r*.5);c.quadraticCurveTo(-r*.74,0,-r*.92,r*.5);c.closePath();c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke();c.beginPath();c.ellipse(r*.1,0,r*.72,r*.5,0,0,Math.PI*2);c.fill();c.stroke();c.fillStyle="#FBF1DC";c.beginPath();c.arc(r*.54,-r*.14,r*.12,0,Math.PI*2);c.fill();c.stroke()}
+ else{c.fillStyle=bg;c.beginPath();c.ellipse(0,0,r,r*.82,0,0,Math.PI*2);c.fill();c.strokeStyle="#3A2A20";c.lineWidth=1.4;c.stroke()}
+ /* the paper ribs and a highlight on the left */
+ c.save();c.globalAlpha=.18;c.strokeStyle="#FFFFFF";c.lineWidth=1;
+ for(let i=-1;i<=1;i++){c.beginPath();c.moveTo(i*r*.42,-r*.7);c.quadraticCurveTo(i*r*.52,0,i*r*.42,r*.68);c.stroke()}
+ c.restore();
+ c.save();c.globalAlpha=.3;c.fillStyle="#ffffff";
+ c.beginPath();c.ellipse(-r*.34,-r*.3,r*.3,r*.17,-.55,0,Math.PI*2);c.fill();c.restore();
+ /* the wooden foot and its little tassel */
+ c.fillStyle="#4A3427";roundRect(c,-r*.36,r*.72,r*.72,r*.22,3);c.fill();
+ c.strokeStyle="#2A1D14";c.lineWidth=1;c.stroke();
+ c.strokeStyle="#C94F5D";c.lineWidth=1.6;c.beginPath();c.moveTo(0,r*.94);c.lineTo(0,r*1.18);c.stroke();
  c.restore();
  if(misty){c.save();c.globalAlpha=.7;c.fillStyle="#dfe8f2";c.beginPath();c.ellipse(x,y,r*1.05,r*.8,0,0,Math.PI*2);c.fill();c.restore();c.fillStyle="#3A2A20";c.font="bold 12px system-ui";c.textAlign="center";c.fillText("?",x,y+4)}
  else drawSymbol(c,col.sym,x,y,SAVE.settings.largeSym?1.25:1,col.hex)}
@@ -785,8 +806,14 @@ function drawGate(c,x,y,g,k){c.save();c.translate(x,y);c.scale(k||1,k||1);c.stro
 function drawMat(c,cx,cy,mat,k,pandaScale,flying,pattern,preview){
  c.save();c.translate(cx,cy);c.scale(k,k);
  const hw=48;
- c.fillStyle="rgba(5,10,25,.38)";c.beginPath();c.ellipse(0,16,hw,8,0,0,Math.PI*2);c.fill();
- c.fillStyle="#2f9e8f";roundRect(c,-hw,-14,96,26,7);c.fill();c.strokeStyle="#17304a";c.lineWidth=2;c.stroke();
+ /* the mat casts a soft shadow on the grass */
+ const sh=c.createRadialGradient(0,17,4,0,17,hw*1.05);
+ sh.addColorStop(0,"rgba(4,9,22,.45)");sh.addColorStop(1,"rgba(4,9,22,0)");
+ c.fillStyle=sh;c.beginPath();c.ellipse(0,17,hw*1.05,9,0,0,Math.PI*2);c.fill();
+ /* the woven mat itself */
+ const bg=c.createLinearGradient(0,-14,0,12);
+ bg.addColorStop(0,"#43B7A2");bg.addColorStop(.55,"#2F9E8F");bg.addColorStop(1,"#24867C");
+ c.fillStyle=bg;roundRect(c,-hw,-14,96,26,7);c.fill();
  c.save();c.beginPath();roundRect(c,-hw,-14,96,26,7);c.clip();
  const pat=pattern||SAVE.pattern;
  c.strokeStyle="#ffffff";c.globalAlpha=.32;c.lineWidth=2;
@@ -796,33 +823,102 @@ function drawMat(c,cx,cy,mat,k,pandaScale,flying,pattern,preview){
  else if(pat==="dot"){c.fillStyle="#fff";for(let i=0;i<4;i++)for(let j=0;j<2;j++){c.beginPath();c.arc(-36+i*24,-6+j*10,3,0,Math.PI*2);c.fill()}}
  else if(pat==="ring"){c.strokeStyle="#FBF1DC";c.beginPath();c.arc(0,-1,9,0,Math.PI*2);c.stroke();c.beginPath();c.arc(0,-1,4.5,0,Math.PI*2);c.stroke()}
  else if(pat==="gold"){c.globalAlpha=.95;c.strokeStyle="#e0ae45";c.lineWidth=2.4;for(let i=-4;i<5;i++){c.beginPath();c.moveTo(i*16-8,12);c.lineTo(i*16,5);c.lineTo(i*16+8,12);c.stroke()}c.lineWidth=3;c.beginPath();c.moveTo(-hw,11.4);c.lineTo(hw,11.4);c.stroke()}
- c.restore();c.globalAlpha=1;
+ /* the top edge catches the light */
+ c.globalAlpha=.3;c.strokeStyle="#DFFFF7";c.lineWidth=2;
+ c.beginPath();c.moveTo(-hw+7,-13);c.lineTo(hw-7,-13);c.stroke();
+ c.globalAlpha=1;
+ c.restore();
+ c.strokeStyle="#17304a";c.lineWidth=2;roundRect(c,-hw,-14,96,26,7);c.stroke();
  if(preview){c.restore();return}
  if(mat.troupeId!=null){
   const col=COLOURS.find(cc=>cc.id===mat.colour);
   const hex=col?col.hex:"#E5432D";
+  /* the lanterns on the mat light it up */
+  const lg=c.createRadialGradient(0,-1,2,0,-1,hw*.7);
+  lg.addColorStop(0,hex+"33");lg.addColorStop(1,hex+"00");
+  c.fillStyle=lg;c.fillRect(-hw,-14,96,26);
   const n=mat.size*2;
   for(let i=0;i<n;i++){const px=-((n-1)*11)/2+i*11;const filled=i<mat.carried;
    c.fillStyle=filled?hex:"#ffffff";c.strokeStyle="#17304a";c.lineWidth=1.3;
    c.beginPath();c.arc(px,-1,5.4,0,Math.PI*2);c.fill();c.stroke();
-   if(filled){c.fillStyle="#FBF1DC";c.beginPath();c.arc(px,-1,2.3,0,Math.PI*2);c.fill()}}
+   if(filled){c.fillStyle="#FBF1DC";c.beginPath();c.arc(px,-1,2.3,0,Math.PI*2);c.fill();
+    c.globalAlpha=.4;c.strokeStyle="#FFF6CE";c.lineWidth=1.6;c.beginPath();c.arc(px,-1,7,0,Math.PI*2);c.stroke();c.globalAlpha=1}}
   if(!flying)drawPanda(c,0,-19,pandaScale*1.15,0,true,hex,SAVE.shape);
  }else{
   c.setLineDash([5,4]);c.strokeStyle="rgba(255,255,255,.6)";c.lineWidth=2;roundRect(c,-hw+8,-9,80,17,5);c.stroke();c.setLineDash([]);
   c.fillStyle="rgba(255,255,255,.9)";c.font="bold 11px system-ui";c.textAlign="center";c.textBaseline="middle";c.fillText("free",0,0);
  }
  c.restore()}
-function drawPlaceBG(c,w,h,placeIdx){const sky=[["#141B3C","#34406F"],["#1b2348","#4a5b8f"],["#1e1c40","#6f4a6f"],["#141B3C","#3d4a6b"],["#17243f","#33536b"],["#10182f","#2c3a66"],["#201a33","#6b4a5e"],["#1a2147","#5570a8"],["#1c2438","#6b829e"],["#221a3e","#7a4a6b"]][placeIdx%10];const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,sky[0]);g.addColorStop(1,sky[1]);c.fillStyle=g;c.fillRect(0,0,w,h);
- c.fillStyle="#F7CE3E";c.beginPath();c.arc(w-52,42,26,0,Math.PI*2);c.fill();c.fillStyle="#141B3C";c.beginPath();c.arc(w-40,36,22,0,Math.PI*2);c.fill();
- c.fillStyle="rgba(255,255,255,.85)";for(let i=0;i<26;i++){const x=((i*97)%w),y=8+((i*53)%Math.min(90,h*0.3));c.globalAlpha=.35+((i%5)*.13);c.beginPath();c.arc(x,y,1.4,0,Math.PI*2);c.fill()}c.globalAlpha=1;
- c.fillStyle="rgba(20,27,60,.55)";c.beginPath();c.ellipse(w*.3,h*.28,140,26,0,0,Math.PI*2);c.fill();
- c.fillStyle="rgba(255,255,255,.08)";c.beginPath();c.ellipse(w*.32,h*.18,150,28,0,0,Math.PI*2);c.fill()}
-/* ---- river ------------------------------------------------------------ */
-function drawRiver(c,w,s){
+
+/* A cheap deterministic hash, so scenery textures stay put between
+   frames (and between reloads) instead of shimmering. */
+function hash01(n){let x=Math.imul((n|0)+0x9E3779B9,2654435761)>>>0;x^=x>>>15;x=Math.imul(x,2246822507);x^=x>>>13;return (x>>>0)/4294967296}
+function drawPlaceBG(c,w,h,placeIdx){
+ const sky=[["#0C1230","#2C3868"],["#141B42","#40568E"],["#171239","#5F4169"],["#0C1230","#344468"],["#0F1B34","#2C4E68"],["#070C22","#232E5A"],["#17112B","#573C56"],["#121944","#48659F"],["#131B32","#5E748D"],["#1A1236","#66425F"]][placeIdx%10];
+ const g=c.createLinearGradient(0,0,0,h);
+ g.addColorStop(0,sky[0]);g.addColorStop(.38,sky[1]);g.addColorStop(.72,sky[0]);g.addColorStop(1,sky[1]);
+ c.fillStyle=g;c.fillRect(0,0,w,h);
+ /* the festival glow on the horizon */
+ const gl=c.createRadialGradient(w*.5,h*.19,8,w*.5,h*.19,Math.max(w,h)*.62);
+ gl.addColorStop(0,"rgba(247,206,110,.20)");gl.addColorStop(.55,"rgba(247,206,110,.05)");gl.addColorStop(1,"rgba(247,206,110,0)");
+ c.fillStyle=gl;c.fillRect(0,0,w,h);
+ /* stars, a few of them sparkling */
+ for(let i=0;i<90;i++){
+  const x=hash01(i*3+1)*w,y=hash01(i*3+2)*Math.min(h*.44,250);
+  const r=.5+hash01(i*7+5)*1.25,a=.22+hash01(i*11+3)*.62;
+  c.fillStyle="rgba(255,250,226,"+a.toFixed(3)+")";
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+  if(r>1.35){c.globalAlpha=(a*.45).toFixed(3);c.strokeStyle="#FFF6D8";c.lineWidth=.7;
+   c.beginPath();c.moveTo(x-r*3.2,y);c.lineTo(x+r*3.2,y);c.moveTo(x,y-r*3.2);c.lineTo(x,y+r*3.2);c.stroke();c.globalAlpha=1}
+ }
+ /* the moon, with a halo */
+ const mx=w-52,my=38,mr=21;
+ const mg=c.createRadialGradient(mx,my,mr*.5,mx,my,mr*4.6);
+ mg.addColorStop(0,"rgba(255,244,206,.32)");mg.addColorStop(1,"rgba(255,244,206,0)");
+ c.fillStyle=mg;c.beginPath();c.arc(mx,my,mr*4.6,0,Math.PI*2);c.fill();
+ c.fillStyle="#FDF3D0";c.beginPath();c.arc(mx,my,mr,0,Math.PI*2);c.fill();
+ c.fillStyle=sky[0];c.beginPath();c.arc(mx+mr*.44,my-mr*.32,mr*.88,0,Math.PI*2);c.fill();
+ /* clouds, lit from below by the lanterns */
+ for(let i=0;i<4;i++){
+  const cx=hash01(i*31+9)*w,cy=34+hash01(i*31+10)*Math.min(110,h*.2),sc=.55+hash01(i*31+11)*.85;
+  c.save();c.globalAlpha=.14;c.fillStyle="#9fb6e0";
+  c.beginPath();c.ellipse(cx,cy,72*sc,15*sc,0,0,Math.PI*2);c.fill();
+  c.beginPath();c.ellipse(cx-26*sc,cy+5*sc,40*sc,11*sc,0,0,Math.PI*2);c.fill();
+  c.beginPath();c.ellipse(cx+30*sc,cy+6*sc,34*sc,9*sc,0,0,Math.PI*2);c.fill();
+  c.globalAlpha=.09;c.fillStyle="#F7CE3E";
+  c.beginPath();c.ellipse(cx,cy+9*sc,64*sc,7*sc,0,0,Math.PI*2);c.fill();
+  c.restore();
+ }
+}
+
+/* ---- river ----------------------------------------------------------- */
+/* The water itself never changes, so it is baked with the rest of the
+   scenery. The lanterns floating in it are drawn every frame. */
+function drawRiverBase(c,w,s){
  const x0=layout.pad,x1=w-layout.pad,y=layout.riverY,hh=layout.riverH,capH=Math.max(10,Math.min(18,hh*0.28));
- c.fillStyle="rgba(8,18,45,.5)";roundRect(c,x0+2,y+4,x1-x0-4,hh,12);c.fill();
- c.fillStyle="#1F4B72";roundRect(c,x0,y,x1-x0,hh,10);c.fill();
- c.strokeStyle="#8FC4E4";c.lineWidth=1.5;c.stroke();
+ /* the trough the water sits in */
+ c.fillStyle="rgba(6,12,34,.55)";roundRect(c,x0+3,y+6,x1-x0-6,hh+2,14);c.fill();
+ const g=c.createLinearGradient(0,y,0,y+hh);
+ g.addColorStop(0,"#2E74A6");g.addColorStop(.45,"#1F4B72");g.addColorStop(1,"#122C4A");
+ c.fillStyle=g;roundRect(c,x0,y,x1-x0,hh,10);c.fill();
+ c.strokeStyle="rgba(150,200,230,.8)";c.lineWidth=1.5;c.stroke();
+ /* the far bank catches the sky */
+ c.strokeStyle="rgba(255,255,255,.2)";c.lineWidth=2;c.beginPath();c.moveTo(x0+7,y+1.6);c.lineTo(x1-7,y+1.6);c.stroke();
+ /* shimmer on the surface */
+ c.save();roundRect(c,x0,y,x1-x0,hh,10);c.clip();
+ c.strokeStyle="rgba(255,255,255,.075)";c.lineWidth=1.2;
+ for(let i=0;i<7;i++){const yy=y+capH+3+i*Math.max(4,(hh-capH-8)/7);
+  c.beginPath();
+  for(let x=x0+4;x<x1-4;x+=16){c.moveTo(x,yy);c.lineTo(x+9,yy)}
+  c.stroke()}
+ c.restore();
+ /* lane separators */
+ const lanes=s.rivers.length,laneW=(x1-x0-10)/lanes;
+ for(let li=1;li<lanes;li++){const lx=x0+5+li*laneW;
+  c.strokeStyle="rgba(143,196,228,.2)";c.lineWidth=1;c.beginPath();c.moveTo(lx-3,y+capH-2);c.lineTo(lx-3,y+hh-3);c.stroke()}
+}
+function drawRiverLights(c,w,s){
+ const x0=layout.pad,x1=w-layout.pad,y=layout.riverY,hh=layout.riverH,capH=Math.max(10,Math.min(18,hh*0.28));
  const left=s.rivers.reduce((a,l)=>a+l.length,0);
  c.fillStyle="rgba(255,255,255,.82)";c.font="bold "+Math.round(10*layout.ui)+"px system-ui";
  c.textAlign="right";c.textBaseline="top";c.fillText(left+" left",x1-9,y+2);
@@ -832,9 +928,13 @@ function drawRiver(c,w,s){
  const cy=y+capH+r+1;
  s.rivers.forEach((line,li)=>{
   const lx=x0+5+li*laneW;
-  if(li>0){c.strokeStyle="rgba(143,196,228,.3)";c.lineWidth=1;c.beginPath();c.moveTo(lx-3,y+capH-2);c.lineTo(lx-3,y+hh-3);c.stroke()}
   if(!line.length)return;
   const front=line[0],fx=lx+r+3;
+  /* the lantern throws light down onto the water */
+  const fc=COLOURS.find(cc=>cc.id===front.c)||COLOURS[0];
+  const rg=c.createRadialGradient(fx,cy+7,2,fx,cy+7,r*3.6);
+  rg.addColorStop(0,fc.hex+"55");rg.addColorStop(1,fc.hex+"00");
+  c.fillStyle=rg;c.beginPath();c.ellipse(fx,cy+9,r*3.4,r*1.6,0,0,Math.PI*2);c.fill();
   c.save();c.strokeStyle="#F7CE3E";c.lineWidth=2.4;c.setLineDash([4,3]);
   c.beginPath();c.arc(fx,cy,r+4,0,Math.PI*2);c.stroke();c.restore();
   drawLantern(c,fx,cy,r,front.c,false,SAVE.shape,true);
@@ -848,52 +948,110 @@ function drawRiver(c,w,s){
   }
  });
 }
+
 /* ---- meadow ----------------------------------------------------------- */
-function drawMeadow(c,s){
+/* Each hex gets its own shade, a soft centre highlight and a few blades
+   of grass, and the whole field is lit from the river above. */
+function drawMeadow(c,w,s){
+ const top=layout.meadowTop,bottom=layout.meadowBottom;
  for(let r=0;r<s.rows;r++)for(let q=0;q<s.cols;q++){
-  const p=hexToPixel(q,r);
-  hexPath(c,p[0],p[1],R);
-  c.fillStyle=(q+r)%2?"#4C7C53":"#578A5C";c.fill();
-  c.strokeStyle="rgba(10,18,42,.30)";c.lineWidth=1;c.stroke();
+  const p=hexToPixel(q,r),x=p[0],y=p[1],n=r*s.cols+q;
+  const v=hash01(n*13+5);
+  hexPath(c,x,y,R);
+  const g=c.createRadialGradient(x-R*.18,y-R*.22,R*.08,x,y,R*1.06);
+  g.addColorStop(0,v>.5?"#5E9363":"#52855A");
+  g.addColorStop(.62,v>.5?"#4C7C53":"#456F4C");
+  g.addColorStop(1,"#3A6443");
+  c.fillStyle=g;c.fill();
+  c.strokeStyle="rgba(9,16,38,.3)";c.lineWidth=1;c.stroke();
+  /* blades of grass, clipped to the hex */
+  c.save();hexPath(c,x,y,R);c.clip();
+  c.strokeStyle="rgba(186,228,186,.17)";c.lineWidth=1.1;c.lineCap="round";
+  for(let i=0;i<4;i++){
+   const gx=x+(hash01(n*31+i*7+1)-.5)*R*1.25,gy=y+(hash01(n*37+i*11+2)-.5)*R*1.15;
+   c.beginPath();c.moveTo(gx,gy);c.lineTo(gx-1.7,gy-5.5);c.moveTo(gx,gy);c.lineTo(gx+1.7,gy-4.2);c.stroke();
+  }
+  c.restore();
  }
+ /* warm light spills down from the lanterns in the river */
+ const lg=c.createLinearGradient(0,top-8,0,bottom);
+ lg.addColorStop(0,"rgba(247,206,110,.17)");lg.addColorStop(.55,"rgba(247,206,110,.05)");lg.addColorStop(1,"rgba(247,206,110,0)");
+ c.fillStyle=lg;c.fillRect(0,top-8,w,bottom-top+16);
 }
+
 /* The grassy slope the meadow and the tea mats stand on. */
 function drawHill(c,w,h,s){
  const top=Math.max(layout.meadowBottom-R*0.55,0);
+ /* a darker ridge behind the crest gives the hill some depth */
+ c.fillStyle="#1E3A28";
+ c.beginPath();
+ c.moveTo(-12,top+34);
+ c.quadraticCurveTo(w*0.28,top-2,w*0.62,top+10);
+ c.quadraticCurveTo(w*0.86,top+18,w+12,top+30);
+ c.lineTo(w+12,top+60);c.lineTo(-12,top+60);c.closePath();c.fill();
  const g=c.createLinearGradient(0,top,0,h);
- g.addColorStop(0,"#3E6B47");g.addColorStop(1,"#26452F");
+ g.addColorStop(0,"#446F4B");g.addColorStop(.45,"#32593C");g.addColorStop(1,"#20402A");
  c.fillStyle=g;
  c.beginPath();
  c.moveTo(-12,top+30);
  c.quadraticCurveTo(-12,top+2,w*0.5,top-8);
  c.quadraticCurveTo(w+12,top+2,w+12,top+30);
  c.lineTo(w+12,h+12);c.lineTo(-12,h+12);c.closePath();c.fill();
- c.strokeStyle="rgba(140,200,150,.22)";c.lineWidth=2;c.stroke();
- // bamboo sprouting along the meadow edge
+ /* the crest catches the lantern light */
+ c.save();c.clip();
+ c.strokeStyle="rgba(255,222,140,.30)";c.lineWidth=3;
+ c.beginPath();c.moveTo(-12,top+30);c.quadraticCurveTo(-12,top+2,w*0.5,top-8);c.quadraticCurveTo(w+12,top+2,w+12,top+30);c.stroke();
+ c.restore();
+ c.strokeStyle="rgba(150,210,160,.2)";c.lineWidth=2;
+ c.beginPath();c.moveTo(-12,top+30);c.quadraticCurveTo(-12,top+2,w*0.5,top-8);c.quadraticCurveTo(w+12,top+2,w+12,top+30);c.stroke();
+ /* bamboo sprouting along the meadow edge */
  const crest=layout.meadowBottom+6;
- c.strokeStyle="#2C5A3D";c.lineWidth=4;c.lineCap="round";
  const bn=Math.max(4,Math.round(w/110));
  for(let i=0;i<bn;i++){const x=30+i*((w-60)/Math.max(1,bn-1));
-  const bh=44+R*0.25;
-  c.beginPath();c.moveTo(x,crest);c.quadraticCurveTo(x-5,crest-bh*0.55,x+2,crest-bh);c.stroke();
-  c.fillStyle="#356B44";c.beginPath();c.ellipse(x+2,crest-bh,6,10,.3,0,Math.PI*2);c.fill();
-  c.beginPath();c.ellipse(x-6,crest-bh*0.9,5,8,-.3,0,Math.PI*2);c.fill()}
- // grass tufts and a few night flowers on the slope
- const rnd=(i)=>((i*9301+49297)%233280)/233280;
- for(let i=0;i<26;i++){
+  const bh=44+R*0.25,sway=(hash01(i*17+3)-.5)*7;
+  /* the stalk, lit from the left like everything else */
+  c.strokeStyle="#4E8C55";c.lineWidth=5;c.lineCap="round";
+  c.beginPath();c.moveTo(x,crest);c.quadraticCurveTo(x-5+sway,crest-bh*0.55,x+2+sway,crest-bh);c.stroke();
+  c.strokeStyle="#7CB86A";c.lineWidth=1.8;
+  c.beginPath();c.moveTo(x-1.2,crest);c.quadraticCurveTo(x-6+sway,crest-bh*0.55,x+0.8+sway,crest-bh);c.stroke();
+  /* leaves fanning off the stalk */
+  for(let l=0;l<4;l++){const t=.42+l*.15;
+   const lx=x-5+sway+(7)*t,ly=crest-bh*t,dir=l%2?.9:-.9;
+   c.save();c.translate(lx,ly);c.rotate(dir);
+   c.fillStyle=l%2?"#3E7F4A":"#4C9455";
+   c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(6,-7,15,-6);c.quadraticCurveTo(7,-1,0,3);c.closePath();c.fill();
+   c.strokeStyle="rgba(20,48,28,.35)";c.lineWidth=.8;c.stroke();
+   c.restore()}
+  /* the crown */
+  c.fillStyle="#57A05E";
+  c.beginPath();c.ellipse(x+2+sway,crest-bh,4.6,8,.3,0,Math.PI*2);c.fill();
+  c.beginPath();c.ellipse(x-6+sway,crest-bh*0.9,3.8,6.6,-.3,0,Math.PI*2);c.fill();
+  /* nodes */
+  c.strokeStyle="rgba(18,46,26,.45)";c.lineWidth=1.2;
+  for(let n=1;n<4;n++){const t=n/4,ny=crest-bh*t;
+   c.beginPath();c.moveTo(x-5+sway*t,ny);c.lineTo(x+3+sway*t,ny-1);c.stroke()}
+ }
+ /* grass tufts and a few night flowers on the slope */
+ const rnd=(i)=>hash01(i*9301+49297);
+ for(let i=0;i<30;i++){
   const x=rnd(i+1)*w,y=top+34+rnd(i+40)*(h-top-46);
   if(y>layout.matY-16&&Math.abs(x-layout.matW)<0)continue;
-  c.strokeStyle="rgba(150,205,160,.20)";c.lineWidth=1.4;c.lineCap="round";
+  c.strokeStyle="rgba(158,212,168,.22)";c.lineWidth=1.4;c.lineCap="round";
   c.beginPath();c.moveTo(x,y);c.lineTo(x-2.5,y-6);c.moveTo(x,y);c.lineTo(x+2.5,y-5);c.stroke();
  }
- for(let i=0;i<7;i++){
+ for(let i=0;i<9;i++){
   const x=40+rnd(i+9)*(w-80),y=top+40+rnd(i+70)*Math.max(10,(h-top-70));
   const col=["#F7CE3E","#E07BB0","#F7CE3E"][i%3];
-  c.fillStyle=col;c.globalAlpha=.85;
-  c.beginPath();c.arc(x,y,2.6,0,Math.PI*2);c.fill();
+  /* a tiny glow around each flower */
+  const fg=c.createRadialGradient(x,y,0,x,y,9);
+  fg.addColorStop(0,col+"44");fg.addColorStop(1,col+"00");
+  c.fillStyle=fg;c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();
+  c.fillStyle=col;c.globalAlpha=.9;
+  c.beginPath();c.arc(x,y,2.4,0,Math.PI*2);c.fill();
   c.globalAlpha=1;
  }
 }
+
 function drawObstacles(c,s){
  for(const rock of s.rocks){const p=hexToPixel(rock[0],rock[1]);drawRock(c,p[0],p[1],R/22)}
  for(const g of s.gates){const p=hexToPixel(g.q,g.r);drawGate(c,p[0],p[1],g,R/22)}
@@ -912,6 +1070,10 @@ function drawTroupes(c,s){
   for(const p of pts)c.lineTo(p[0]+dx,p[1]);c.stroke();c.restore();
   for(let i=pts.length-1;i>=0;i--){
    const p=pts[i],bob=t.sleepy?0:Math.sin(Date.now()/330+t.id*1.7)*R*0.04;
+   /* a soft shadow under the panda, so it sits on the meadow */
+   c.save();c.globalAlpha=.3;c.fillStyle="#0C2415";
+   c.beginPath();c.ellipse(p[0]+dx,p[1]+R*0.46,layout.pandaScale*R*0.44,layout.pandaScale*R*0.17,0,0,Math.PI*2);c.fill();
+   c.restore();
    if(t.sleepy)drawBlanket(c,p[0]+dx,p[1],t.dir,R/20);
    else drawPanda(c,p[0]+dx,p[1]+bob,layout.pandaScale,t.dir,true,hex,SAVE.shape);
   }
@@ -953,6 +1115,32 @@ function drawPreview(c,s){
  c.restore();
 }
 /* ---- progress --------------------------------------------------------- */
+/* ---- fireflies -------------------------------------------------------- */
+/* The only moving part of the scenery: a few fireflies drifting over the
+   meadow. The glow is a pre-rendered sprite so this stays cheap. */
+let FLY=null;
+function flySprite(){
+ if(FLY)return FLY;
+ FLY=document.createElement("canvas");FLY.width=FLY.height=32;
+ const c=FLY.getContext("2d"),g=c.createRadialGradient(16,16,0,16,16,16);
+ g.addColorStop(0,"rgba(255,248,205,1)");g.addColorStop(.28,"rgba(255,228,135,.55)");g.addColorStop(1,"rgba(255,205,90,0)");
+ c.fillStyle=g;c.fillRect(0,0,32,32);
+ return FLY}
+function drawFireflies(c,w){
+ const top=layout.meadowTop,bottom=layout.meadowBottom;
+ if(bottom<=top)return;
+ const spr=flySprite(),t=Date.now()/1000;
+ c.save();
+ for(let i=0;i<14;i++){
+  const x0=hash01(i*17+3)*(w-40)+20,y0=top+hash01(i*19+5)*(bottom-top-30)+14;
+  const sp=.28+hash01(i*23+7)*.5;
+  const x=x0+Math.sin(t*sp+i*1.3)*17,y=y0+Math.cos(t*sp*.85+i*2.1)*11;
+  const pulse=.25+.75*Math.pow(Math.abs(Math.sin(t*1.5+i*1.9)),1.6);
+  c.globalAlpha=(pulse*.85).toFixed(3);
+  c.drawImage(spr,x-9,y-9,18,18);
+ }
+ c.globalAlpha=1;c.restore();
+}
 function drawProgress(c,w,h,s){
  if(!G.startState)return;
  let init=0;for(const t of G.startState.troupes)init+=CAP[t.size]||2;
@@ -966,9 +1154,15 @@ function drawProgress(c,w,h,s){
  c.textAlign="center";c.textBaseline="middle";c.fillText("lanterns fed",w/2,y-12);
  const n=12,gap=Math.min(26,(w-160)/n);
  for(let i=0;i<n;i++){
-  const x=w/2+(i-(n-1)/2)*gap;
-  c.globalAlpha=(i+1)/n<=pct?1:.18;c.fillStyle="#F7CE3E";
-  c.beginPath();c.arc(x,y,3.4,0,Math.PI*2);c.fill();
+  const x=w/2+(i-(n-1)/2)*gap,on=(i+1)/n<=pct;
+  c.globalAlpha=on?1:.16;
+  /* each dot is a little lantern */
+  c.fillStyle=on?"#F7CE3E":"#FBF1DC";
+  c.beginPath();c.ellipse(x,y,3.2,3.9,0,0,Math.PI*2);c.fill();
+  c.strokeStyle="#3A2A20";c.lineWidth=.9;c.stroke();
+  c.fillStyle=on?"#8A6A2A":"#8d95a3";
+  c.fillRect(x-2.1,y-5,4.2,1.6);
+  if(on){c.globalAlpha=.5;c.fillStyle="#FFF3C4";c.beginPath();c.arc(x,y,5.6,0,Math.PI*2);c.fill();c.globalAlpha=1}
  }
  c.globalAlpha=1;c.restore();
 }
@@ -1033,15 +1227,43 @@ function updateHud(){
   });
  }
 }
+/* ---- the static scene is baked once ------------------------------------
+   The sky, the water, the meadow and the hillside never change while a
+   level is being played. Drawing them once into an offscreen canvas and
+   blitting that every frame buys textures, gradients and lighting that
+   would be far too slow to paint sixty times a second. */
+let BG=null,BGctx=null,BGw=0,BGh=0,BGlevel=0,BGcols=0,BGrows=0,BGR=0;
+function bakeBackground(){
+ const w=canvas.clientWidth||canvas.width/DPR,h=canvas.clientHeight||canvas.height/DPR;
+ if(!w||!h||!G.state)return;
+ if(BG&&BGw===w&&BGh===h&&BGlevel===G.level&&BGcols===G.state.cols&&BGrows===G.state.rows&&BGR===(R|0))return;
+ BGw=w;BGh=h;BGlevel=G.level;BGcols=G.state.cols;BGrows=G.state.rows;BGR=R|0;
+ if(!BG){BG=document.createElement("canvas");BGctx=BG.getContext("2d")}
+ const pw=Math.max(1,Math.round(w*DPR)),ph=Math.max(1,Math.round(h*DPR));
+ if(BG.width!==pw||BG.height!==ph){BG.width=pw;BG.height=ph}
+ BGctx.setTransform(DPR,0,0,DPR,0,0);
+ BGctx.clearRect(0,0,w,h);
+ drawPlaceBG(BGctx,w,h,Math.floor((G.level-1)/10));
+ drawRiverBase(BGctx,w,G.state);
+ drawMeadow(BGctx,w,G.state);
+ drawHill(BGctx,w,h,G.state);
+ drawVignette(BGctx,w,h);
+}
+/* The corners fall away into the night, which pulls the eye to the board. */
+function drawVignette(c,w,h){
+ const g=c.createRadialGradient(w/2,h*.42,Math.min(w,h)*.32,w/2,h*.5,Math.max(w,h)*.78);
+ g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(2,6,18,.5)");
+ c.fillStyle=g;c.fillRect(0,0,w,h);
+}
 function render(){
  if(!G.state)return;
  const w=canvas.clientWidth||canvas.width/DPR,h=canvas.clientHeight||canvas.height/DPR;
  if(!w||!h)return;
  const s=G.state;
- drawPlaceBG(ctx,w,h,Math.floor((G.level-1)/10));
- drawRiver(ctx,w,s);
- drawMeadow(ctx,s);
- drawHill(ctx,w,h,s);
+ bakeBackground();
+ if(BG)ctx.drawImage(BG,0,0,w,h);
+ drawRiverLights(ctx,w,s);
+ drawFireflies(ctx,w);
  drawObstacles(ctx,s);
  drawTroupes(ctx,s);
  drawPreview(ctx,s);

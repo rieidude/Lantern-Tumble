@@ -83,7 +83,7 @@ panda artwork** and the game draws that panda everywhere.
 | `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
 | `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v10`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned cache (`lantern-tumble-v11`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
@@ -426,6 +426,27 @@ catalogue is now a five-playthrough goal instead of a two-playthrough one.
 Canvas `#game`, DPR-aware resize in `resizeCanvas()`. All geometry goes
 through `hexToPixel` / `pixelToHex`.
 
+**The scenery is baked.** The sky, the water, the meadow and the hillside
+never change while a level is being played, so they are drawn once into an
+offscreen canvas (`bakeBackground()`) and blitted every frame. Only the
+lanterns, the fireflies, the obstacles, the troupes, the mats and the
+effects are painted per frame. The bake is keyed on the canvas size, the
+level, the grid and `R`, so a resize or a new level re-bakes it and nothing
+else does. A bake costs ~1 ms; the frame rate is a steady 60 fps even on a
+busy late level. **If you add scenery, put it in the bake** - drawing it
+per frame would cost far more than the whole rest of the frame.
+
+**Lighting.** The scene is lit from the river: the lanterns throw a warm
+radial glow on the water, a warm gradient falls down over the meadow, the
+crest of the hill catches a rim of light and the corners fall away into a
+vignette. The lanterns themselves glow from the inside (a radial gradient
+from a hot centre), have a wooden cap and foot, a tassel and paper ribs.
+Each hex has its own shade, a soft centre highlight and a few blades of
+grass; the grass tufts, bamboo and flowers are placed with a deterministic
+hash (`hash01`) so they stay put between frames instead of shimmering.
+**Fireflies** drift over the meadow - the only moving part of the scenery,
+and they use a pre-rendered sprite so they stay cheap.
+
 **Hex geometry** — pointy-top, odd-r offset. `R` is the circumradius;
 `hexW = sqrt(3)·R` (column pitch), `hexH = 2·R`, row pitch `1.5·R`.
 `hexToPixel(q,r) = [originX + (q + (r&1 ? .5 : 0))·hexW, originY + r·1.5·R]`.
@@ -648,7 +669,7 @@ replay, `askHint`).
 
 ### End-to-end browser test — `playwright-e2e.js`
 
-Headless Chromium script (48 checks): plays level 1 to a win by tapping
+Headless Chromium script (51 checks): plays level 1 to a win by tapping
 troupes, checks undo, the win dialog, map/shop/settings/how-to, the shop
 previews and buying, the hint and spare-mat helpers, the pause dialog, and
 asserts **zero page errors**. It also covers the four fixes in §13a: no
@@ -656,7 +677,9 @@ audio nodes when every sound option is off, Restart clearing the board and
 the saved moves, the bamboo→coin exchange, and the shop being paid in
 coins, plus the spare-mat regression from §13b — it fills every mat, waits
 for the stuck dialog, clicks **Spare mat** and then taps a troupe to prove
-the new mat really takes it, and the bamboo economy from §7a — replaying a
+the new mat really takes it, three scenery checks that the meadow, the sky
+and the lanterns are really painted (a blank board must not pass), and the
+bamboo economy from §7a — replaying a
 cleared level is free and pays half, restarting an uncleared level asks
 first and costs 25 coins, and a player who cannot pay is refused without
 being charged. Run it with
@@ -916,7 +939,7 @@ These four were live bugs reported from play:
    "continue".
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v10`.
+   `lantern-tumble-v11`.
 7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`
@@ -981,7 +1004,7 @@ level must still end in a win or it is discarded.
 ## 16. Release checklist
 
 - [x] `?test=1` — all 13 self-tests pass (~9 s).
-- [x] `playwright-e2e.js` — all 48 checks pass with no page errors.
+- [x] `playwright-e2e.js` — all 51 checks pass with no page errors.
 - [x] `persist-test.js` — 3/3 checks pass with no page errors.
 - [x] `sw-update-test.js` — 7/7 checks pass with no page errors.
 - [x] `playtest.js` — the band table in §6 matches the current build.
