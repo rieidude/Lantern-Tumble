@@ -873,6 +873,34 @@ Full run: **solvable 100/100**; band table matches §6: 1–10 median length 7,
 careful 100/100, careless 98; 11–30 median 10, 100/96, 98; 31–50 12, 100/96,
 84; 51–70 15, 94/67, 66, taps 0.26; 71–100 16, 91/71, 59, taps 0.47.
 
+### Physical iPhone test — 2027-01-01
+
+Verified on a physical iPhone (iOS 18.7, 430×932 pt, DPR 3, Apple GPU, 4
+cores) over trusted HTTPS (Tailscale certificate) using a temporary
+instrumented copy of commit `12bab7e`: game code identical, only a telemetry
+script tag in `index.html` and a unique SW cache name + harness entry in
+`sw.js`; the repo was untouched. Tailscale serve was removed after the test;
+raw telemetry stayed on the test machine (`/tmp/phone-test/reports.jsonl`, not
+shipped).
+
+- **Install:** launched from the Home Screen icon in standalone
+  (`navigator.standalone = true`, `display-mode = standalone`, viewport
+  430×873 vs 430×751 in Safari), manifest served as
+  `application/manifest+json`, Chromium `Page.getInstallabilityErrors` =
+  `[]`, SW active with all 37 test cache entries (36 shipped + harness).
+  Canvas capped at 2× (860×1746).
+- **Offline:** Airplane-Mode launch served from the SW cache
+  (`offlineBoot=true`, 09:51:56Z); level 70 loaded with `worker=true`,
+  `sceneReady=true`, WebGL, and 7 moves were made offline (status
+  `playing`); queued offline reports flushed after reconnect
+  (09:53:01–02Z).
+- **Frame rate (level 70, 8×11 board):** idle 5 s **60.1 fps** (301 frames,
+  p50/p95 17 ms, max 17 ms, 0 frames > 20 ms); playing moves 8 s **60.1 fps**
+  (481 frames, p50/p95 17 ms, p99 20 ms, max 31 ms, 0 frames > 33 ms); Phaser
+  `loop.actualFps` 60.9–61.0; level generation 33–38 ms. The offline run also
+  measured 60.1 fps idle/moves (p99 22 ms, max 30 ms, 0 frames > 33 ms), and
+  Chrome iOS in browser mode measured 60.1 fps too.
+
 ---
 
 ## 13. Bugs found and fixed in this pass (legacy — historical)
@@ -1071,8 +1099,8 @@ These four were live bugs reported from play:
 5. **Service worker versioning:** bump `VERSION` in `sw.js` whenever any shipped runtime file changes, or returning players get the stale cache. Current: `lantern-tumble-v2-1`. `test/phase4-unit.test.mjs` enforces the `lantern-tumble-v2-\d+` pattern and that every `src/**/*.js` is in `CORE`; `test/sw-update.cjs` exercises the update button.
 6. **No CI.** Verification is manual: `npm test` plus the browser suites and playtest in §12. Playwright is installed outside the repo here (`NODE_PATH=/tmp/pwrun/node_modules`); browser suites accept `GAME_URL` (default `http://localhost:8123/`).
 7. **The generator is playtest-tuned, but the targets are hand-picked.** `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `node test/playtest.mjs 1 100 24` after changing them and compare the band table. The careful bot models a *good* player; the careless bot (still winning ~59 % of late levels) is a stress metric, not a target. **Any change to generator RNG call order breaks the frozen legacy parity fixture** (`test/parity.test.mjs`) — raise it as a deliberate, save-compatible decision.
-8. **Headless performance numbers are synthetic.** Under SwiftShader the browser renders ~10 fps; `test/phase5.cjs` therefore measures JS proxies (bundle gzip, genMs, rebuild, preview sync, synthetic pointer→animation-start latency, DPR cap) rather than claiming real 60 fps. A physical-device 60 fps check is still pending.
-9. **Real-device install/offline check still pending.** PWA install/offline is covered headlessly in `phase4`/`sw-update`, but serving over HTTP(S) on a phone and confirming install + offline play is a manual last step (§16).
+8. **Headless performance numbers are synthetic.** Under SwiftShader the browser renders ~10 fps; `test/phase5.cjs` therefore measures JS proxies (bundle gzip, genMs, rebuild, preview sync, synthetic pointer→animation-start latency, DPR cap) rather than claiming real 60 fps. The physical-device 60 fps check is done (iPhone: 60.1 fps avg on level 70, p95 17 ms, 0 frames > 33 ms during moves — §12/§16); re-run it on new hardware when available.
+9. **Real-device install/offline check done (2027-01-01).** A physical iPhone over trusted HTTPS installed the standalone PWA, booted from the service-worker cache in Airplane Mode, loaded/played level 70 offline (7 moves, worker active) and flushed queued reports on reconnect (§12/§16). Repeat the §16 checklist for new devices/hosts; the automated suites cover the logic headlessly.
 
 ---
 
@@ -1135,7 +1163,7 @@ Add markup to `index.html` with stable IDs, wire it in `src/main.js` / `src/ui/s
 - [x] `v2/` promoted to repo root; legacy files removed; `sw.js` `VERSION` = `lantern-tumble-v2-1`; every `src/**/*.js` in `CORE`.
 - [x] README, HANDOFF, RECODE_PLAN updated for v2.
 - [x] `download*.png`, `patch.py` — **kept on purpose**, do not delete.
-- [ ] Serve over HTTP(S) on a real device, confirm install + offline play after one load, and spot-check 60 fps on a mid-range phone (headless SwiftShader is not a valid fps measurement).
+- [x] Real-device check (2027-01-01) — physical iPhone (iOS 18.7, 430×932 pt, DPR 3, Apple GPU, 4 cores) over trusted HTTPS (Tailscale cert; temporary instrumented copy of commit `12bab7e`): installed PWA launched standalone (`navigator.standalone=true`), offline Airplane-Mode launch from the SW cache with level 70 loaded/played offline (7 moves, `worker=true`, WebGL), queued reports flushed on reconnect; **60.1 fps avg** on level 70 both idle and during moves (p95 17 ms, 0 frames > 33 ms in moves), Phaser `actualFps` 60.9–61.0 (details in §12).
 
 ---
 
