@@ -347,18 +347,71 @@ export class MotionDirector {
     scene.layers.fx.add(cont);
     view.arrowG.setVisible(false);
     for (const bl of view.blankets) bl.setVisible(false);
-    for (const im of view.pandas) {
-      scene.tweens.killTweensOf(im);
-      if (im.baseY != null) im.y = im.baseY;
-      im.setAlpha(1);
+    if (view.lineG) {
+      scene.tweens.killTweensOf(view.lineG);
+      view.lineG.setAlpha(1);
+      scene.tweens.add({
+        targets: view.lineG, alpha: 0,
+        duration: reduced ? 40 : 90, ease: "Quad.easeOut",
+      });
     }
-    scene.tweens.killTweensOf(cont);
-    cont.setScale(1).setRotation(0);
+    for (const sh of view.shadows || []) {
+      scene.tweens.killTweensOf(sh);
+      sh.setAlpha(0.42);
+      scene.tweens.add({
+        targets: sh, alpha: 0,
+        duration: reduced ? 40 : 110, ease: "Quad.easeOut",
+      });
+    }
 
+    const pandas = view.pandas;
+    const nP = pandas.length;
     const pandaPx = L.R * 1.9;
     const targetPandaBox = L.matPandaPx * 1.15;
     const endScale = targetPandaBox / pandaPx;
-    const spin = TAU / 3;
+    const landScale = reduced ? endScale : endScale * 0.86;
+    // spin like a wheel in the direction of travel: clockwise to the right,
+    // counter-clockwise to the left
+    const spinDir = Math.cos(dirAng) < -0.01 ? -1 : 1;
+
+    for (const im of pandas) {
+      scene.tweens.killTweensOf(im);
+      if (im.baseX != null) im.x = im.baseX;
+      if (im.baseY != null) im.y = im.baseY;
+      const bs = im.baseScale || im.scaleX;
+      im.setScale(bs, bs).setAlpha(1).setVisible(true).setRotation(im.baseRot || 0);
+    }
+    scene.tweens.killTweensOf(cont);
+    cont.setPosition(hx, hy).setScale(1).setRotation(0);
+
+    const smooth = (t) => {
+      t = clamp(t, 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+
+    /* Each panda somersaults around its own centre (never around the head
+       cell); trailing pandas tuck into the head and fade as the troupe
+       lands so the hand-off to the single upright mat panda is seamless. */
+    const applyPose = (turn, tuck, fade, baseBlend) => {
+      for (let idx = 0; idx < nP; idx++) {
+        const im = pandas[idx];
+        if (!im.active) continue;
+        const bs = im.baseScale || im.scaleX;
+        const bx = im.baseX != null ? im.baseX : 0;
+        const by = im.baseY != null ? im.baseY : 0;
+        if (idx === nP - 1) {
+          im.x = bx; im.y = by;
+          im.setScale(bs, bs).setAlpha(1);
+        } else {
+          const k = 1 - tuck;
+          const sc = bs * (1 - 0.45 * tuck);
+          im.x = bx * k;
+          im.y = by * k;
+          im.setScale(sc, sc).setAlpha(Math.max(0, 1 - fade));
+        }
+        im.setRotation((im.baseRot || 0) * baseBlend + spinDir * turn * TAU);
+      }
+    };
 
     scene.previewG.clear();
     scene.previewActive = false;
@@ -410,83 +463,86 @@ export class MotionDirector {
           const e = proxy.t;
           cont.x = hx + (targetX - hx) * e;
           cont.y = hy + (targetY - hy) * e - Math.sin(e * Math.PI) * L.R * 0.25;
-          cont.rotation = spin * e;
-          cont.setScale(1 + (endScale - 1) * e);
+          cont.setScale(1 + (landScale - 1) * e);
+          for (let idx = 0; idx < nP; idx++) {
+            const im = pandas[idx];
+            if (!im.active) continue;
+            im.setRotation((im.baseRot || 0) * (1 - e));
+            if (idx === nP - 1) continue;
+            const bs = im.baseScale || im.scaleX;
+            const bx = im.baseX != null ? im.baseX : 0;
+            const by = im.baseY != null ? im.baseY : 0;
+            im.x = bx * (1 - e);
+            im.y = by * (1 - e);
+            im.setScale(bs * (1 - 0.45 * e), bs * (1 - 0.45 * e)).setAlpha(1 - e);
+          }
         },
         onComplete: land,
       });
       return;
     }
 
-    /* ---- unreduced: lively sequenced troupe hops ---- */
+    /* ---- unreduced: two hopping beats + a full forward somersault ---- */
     this.counts.hops += 2;
     this.lastMove.hops = 2;
     const H = { ant: 0, h1: 0, h2: 0, fly: 0, trail: -1 };
     const midX = hx + (launchX - hx) * 0.5;
     const midY = hy + (launchY - hy) * 0.5;
-    const nP = view.pandas.length;
-
-    // little wave of child hops while the group squashes in anticipation
-    view.pandas.forEach((im, idx) => {
-      const by = im.baseY != null ? im.baseY : im.y;
-      const delay = Math.max(0, (nP - 1 - idx) * 26);
-      scene.tweens.add({
-        targets: im, y: by - L.R * 0.44,
-        duration: 120, delay, yoyo: true, ease: "Quad.easeOut",
-        onComplete: () => { if (im.active) im.y = by; },
-      });
-    });
 
     const trail = this.emitters && this.emitters.trail;
     scene.tweens.chain({
       targets: H,
       tweens: [
         {
-          ant: 1, duration: 75, ease: "Quad.easeOut",
+          ant: 1, duration: 85, ease: "Quad.easeOut",
           onUpdate: () => {
             const e = H.ant;
             cont.setScale(1 - 0.12 * e, 1 + 0.1 * e);
+            applyPose(-0.06 * e, 0, 0, 1 - e);
           },
           onComplete: () => { this.dustAt(hx, hy + L.R * 0.42, 4); },
         },
         {
-          h1: 1, duration: 110, ease: "Quad.easeOut",
+          h1: 1, duration: 135, ease: "Quad.easeOut",
           onUpdate: () => {
             const e = H.h1;
             const s = Math.sin(e * Math.PI);
             cont.x = hx + (midX - hx) * e;
-            cont.y = hy + (midY - hy) * e - s * L.R * 0.78;
-            cont.rotation = spin * 0.5 * e;
-            cont.setScale(1 + 0.1 * s, 1 + 0.14 * s);
+            cont.y = hy + (midY - hy) * e - s * L.R * 0.62;
+            cont.setScale(
+              0.88 + 0.10 * e + 0.16 * s,
+              1.10 - 0.10 * e + 0.10 * s,
+            );
+            applyPose(-0.06 + 0.36 * e, 0, 0, 0);
           },
         },
         {
-          h2: 1, duration: 130, ease: "Linear",
+          h2: 1, duration: 140, ease: "Linear",
           onUpdate: () => {
             const e = H.h2;
             const s = Math.sin(e * Math.PI);
             cont.x = midX + (launchX - midX) * e;
-            cont.y = midY + (launchY - midY) * e - s * L.R * 0.9;
-            cont.rotation = spin * (0.5 + 0.5 * e);
-            cont.setScale(1 - 0.06 * s, 1 + 0.12 * s);
+            cont.y = midY + (launchY - midY) * e - s * L.R * 0.85;
+            cont.setScale(0.98 + 0.02 * e + 0.10 * s, 1 + 0.12 * s);
+            applyPose(0.30 + 0.32 * e, 0, 0, 0);
           },
           onComplete: () => {
             for (let k = 0; k < 3; k++) this.dustAt(launchX, launchY + L.R * 0.2, 1);
           },
         },
         {
-          fly: 1, duration: 380, ease: "Cubic.easeInOut",
+          fly: 1, duration: 400, ease: "Cubic.easeInOut",
           onUpdate: () => {
             const e = H.fly;
             const lift = clamp(L.R * 2.1, 34, 92);
             const s = Math.sin(e * Math.PI);
             cont.x = launchX + (targetX - launchX) * e;
             cont.y = launchY + (targetY - launchY) * e - s * lift;
-            cont.rotation = spin * (1 + 1.25 * e);
-            cont.setScale(
-              1 + (endScale - 1) * e - 0.04 * s,
-              1 + (endScale - 1) * e + 0.06 * s,
-            );
+            const g = 1 + (landScale - 1) * e;
+            cont.setScale(g * (1 - 0.04 * s), g * (1 + 0.06 * s));
+            const tuck = smooth((e - 0.18) / 0.72);
+            const fade = smooth((e - 0.58) / 0.42);
+            applyPose(0.62 + 0.38 * e, tuck, fade, 0);
             const step = Math.floor(e * 9);
             if (step !== H.trail) {
               H.trail = step;

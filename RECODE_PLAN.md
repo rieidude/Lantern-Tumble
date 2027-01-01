@@ -78,7 +78,7 @@ All art can start **procedural** (Phaser Graphics `generateTexture` at 2× resol
 ```
   index.html                 # import map (phaser -> vendor), screens + game shell + DOM HUD
   styles.css
-  sw.js                      # versioned service worker cache + SKIP_WAITING (VERSION lantern-tumble-v2-1)
+  sw.js                      # versioned service worker cache + SKIP_WAITING (VERSION lantern-tumble-v2-2)
   manifest.webmanifest       # installable PWA metadata + icons
   icon.svg, icon-192.png, icon-512.png, icon-maskable-512.png,
   favicon-32.png, apple-touch-icon.png, panda.png

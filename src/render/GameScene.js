@@ -882,19 +882,22 @@ export class GameScene extends Phaser.Scene {
       const pandaKey = ensurePandaTexture(this, variant, t.colour);
       const kBlanket = L.R / BLANKET_TEX.unit;
       const angle = this.troupeAngle(t.head, t.dir);
-      const pandas = [], blankets = [];
+      const pandas = [], blankets = [], shadows = [];
       for (let i = cellPx.length - 1; i >= 0; i--) {
         const lx = cellPx[i][0] - hx, ly = cellPx[i][1] - hy;
         const sh = this.add.image(lx, ly + L.R * 0.46, "shadow")
           .setDisplaySize(L.R * 1.05, L.R * 0.4).setAlpha(0.42);
         cont.add(sh);
+        shadows.push(sh);
         const img = this.add.image(lx, ly, pandaKey)
           .setOrigin(0.5, PANDA_TEX.originY)
           .setDisplaySize(pandaPx, pandaPx)
           .setRotation(angle * 0.18)
           .setVisible(!t.sleepy);
         img.baseScale = img.scaleX;
+        img.baseX = lx;
         img.baseY = ly;
+        img.baseRot = angle * 0.18;
         cont.add(img);
         pandas.push(img);
         const bl = this.add.image(lx, ly, "blanket")
@@ -940,7 +943,7 @@ export class GameScene extends Phaser.Scene {
 
       this.views.troupes.set(t.id, {
         t, id: t.id, colour: t.colour, hexCol, dir: t.dir, size: t.size,
-        cont, lineG, pandas, blankets, arrowG, cellPx, pandaPx, sleepy: !!t.sleepy,
+        cont, lineG, shadows, pandas, blankets, arrowG, cellPx, pandaPx, sleepy: !!t.sleepy,
       });
     }
   }
