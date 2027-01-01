@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Lantern Tumble · v2 graphics scaffold</title>
+<meta name="theme-color" content="#071021">
+<title>Lantern Tumble</title>
 <link rel="stylesheet" href="./styles.css">
 <script type="importmap">
 {
@@ -15,19 +16,77 @@
 </script>
 </head>
 <body>
-<main id="stage" aria-label="Lantern Tumble v2 graphics scaffold"></main>
-<aside class="probe" aria-live="polite">
-  <p class="eyebrow">Lantern Tumble · v2 scaffold</p>
-  <h1>Graphics recode foundation</h1>
-  <p class="lede">Not the game yet — a proof that Phaser 4, the worker-generated levels and the extracted engine run together offline, with no build step.</p>
-  <dl>
-    <div><dt>Renderer</dt><dd id="probeRenderer" data-probe="renderer">booting…</dd></div>
-    <div><dt>Phaser</dt><dd id="probePhaser" data-probe="phaser">booting…</dd></div>
-    <div><dt>Engine</dt><dd id="probeEngine" data-probe="engine">generating level 1…</dd></div>
-    <div><dt>Worker</dt><dd id="probeWorker" data-probe="worker">starting…</dd></div>
-  </dl>
-</aside>
-<noscript>Lantern Tumble needs JavaScript.</noscript>
+<div id="app">
+  <main id="stage" aria-label="Lantern Tumble game board"></main>
+
+  <header id="hud">
+    <div class="hud-group hud-left">
+      <button id="btnPrevLevel" class="hud-btn icon-btn" type="button" aria-label="Previous level" title="Previous level">‹</button>
+      <div class="hud-title">
+        <span id="levelLabel" class="hud-level">Level 1</span>
+        <span id="placeLabel" class="hud-place">Bamboo Hollow</span>
+      </div>
+      <button id="btnNextLevel" class="hud-btn icon-btn" type="button" aria-label="Next level" title="Next level">›</button>
+    </div>
+
+    <div class="hud-group hud-stats" aria-live="polite">
+      <span class="chip" title="Lanterns still floating in the river">
+        <i id="hudNext" class="dot" aria-hidden="true"></i>
+        <b id="hudLeft">…</b><small>left</small>
+      </span>
+      <span class="chip" title="Free tea mats waiting for a troupe">
+        <b id="hudMats">…</b><small>mats</small>
+      </span>
+      <span class="chip" title="Moves made this level">
+        <b id="hudMoves">0</b><small>moves</small>
+      </span>
+    </div>
+
+    <div class="hud-group hud-right">
+      <button id="btnUndo" class="hud-btn" type="button" title="Undo the last move (U)">Undo</button>
+      <button id="btnRestart" class="hud-btn" type="button" title="Restart this level (R)">Restart</button>
+    </div>
+  </header>
+
+  <footer id="dock">
+    <p id="dockHint" class="dock-hint">Tap a panda to send its troupe to a free mat — match the lantern colours down the river.</p>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="winDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle" hidden>
+    <section class="sheet">
+      <p class="eyebrow">Level cleared</p>
+      <h2 id="winTitle">The lanterns are glowing</h2>
+      <p id="winStars" class="stars" aria-label="Three stars">★★★</p>
+      <p id="winText" class="sheet-text">Every lantern was fed.</p>
+      <div class="actions">
+        <button id="winNext" class="btn primary" type="button">Next level</button>
+        <button id="winReplay" class="btn ghost" type="button">Replay this level</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="stuckDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="stuckTitle" hidden>
+    <section class="sheet">
+      <p class="eyebrow">Out of matches</p>
+      <h2 id="stuckTitle">The river is stuck</h2>
+      <p class="sheet-text">No free mat matches the next lantern colour. Take a step back and try another order.</p>
+      <div class="actions">
+        <button id="stuckUndo" class="btn primary" type="button">Undo last move</button>
+        <button id="stuckRestart" class="btn ghost" type="button">Restart level</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="loading" class="loading" hidden>
+    <div class="loading-box">
+      <span class="spinner" aria-hidden="true"></span>
+      <span data-loading-text>Growing the meadow…</span>
+    </div>
+  </div>
+</div>
+<noscript>Lantern Tumble needs JavaScript to run.</noscript>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

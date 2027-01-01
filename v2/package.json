@@ -3,11 +3,12 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Lantern Tumble v2 graphics recode scaffold: Phaser 4 + native ES modules, no build step.",
+  "description": "Lantern Tumble v2 graphics recode: Phaser 4 + native ES modules, no build step.",
   "scripts": {
-    "test": "node --test test/engine.test.mjs",
+    "test": "node --test test/engine.test.mjs test/layout.test.mjs",
     "serve": "python3 -m http.server 8123 --directory ..",
     "test:browser": "node test/smoke.cjs",
+    "test:phase1": "node test/phase1.cjs",
     "test:parity": "node test/parity.cjs"
   },
   "dependencies": {

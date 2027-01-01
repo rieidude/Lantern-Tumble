@@ -2,7 +2,7 @@
 
 **Branch:** `recode/v2-graphics`
 **Scaffold:** `v2/` (legacy game at the repo root is untouched and still the shippable build)
-**Status:** Phase 0 (preparation) complete — stack proven, pure engine extracted and tested, parity with legacy boards verified.
+**Status:** Phase 1 (renderer foundation) complete — real `GameScene` renders live levels with input, hit-testing and previews; engine + layout + browser tests green. Next: Phase 2 (motion & FX).
 
 ---
 
@@ -77,13 +77,13 @@ All art can start **procedural** (Phaser Graphics `generateTexture` at 2× resol
 
 ```
 v2/
-  index.html                 # import map (phaser -> vendor), module entry, probe overlay (scaffold only)
+  index.html                 # import map (phaser -> vendor), game shell + DOM HUD
   styles.css
   vendor/phaser/
     phaser.esm.min.js        # Phaser 4.3.0, self-contained ESM
     LICENSE.md
   src/
-    main.js                  # boots Phaser.Game + worker + probes (scaffold entry; becomes app boot)
+    main.js                  # app boot: save/session, worker, DOM HUD/dialogs, Phaser.Game
     engine/                  # DONE — pure, DOM-free, browser+Node
       config.js              # DIRS, COLOURS, CAP, PLACES, SHAPES, PATTERNS, PANDAS
       rng.js                 # mulberry32, rngInt, rngPick, shuffle, keyCell, neighboursOf
@@ -97,20 +97,23 @@ v2/
       index.js               # public re-exports
     state/
       save.js                # DONE — defaultSave, sanitizeSave, createSaveStore(env)
-    render/                  # PHASE 1+ (only scaffoldScene.js exists now)
-      app.js                 # Phaser.Game factory / config / quality tiers
-      textures/              # boot-time baked sprite atlases (panda, lanterns, tiles, props, particles)
-      scenes/GameScene.js    # board scene (layers, input, render from G.state)
-      scenes/HudScene.js     # optional in-canvas crisp HUD over the board
-      layers/                # sky, river, meadow, props, troupes, mats, fx
-      anim/                  # event → TweenChain choreography (reduced-motion aware)
-    game/                    # PHASE 3 — session/controller: loadLevel, commitMove, undo, helpers, modes, hint
+    game/                    # DONE (Phase 1 slice); Phase 3 extends with helpers/modes/hint
+      context.js             # shared ctx = { session, save } (scene reads session, save)
+      session.js             # GameSession: load, tryMove (busy gate), undo, restart, hover/focus, confirm, events
+    render/                  # DONE (Phase 1)
+      layout.js              # pure computeLayout / hexToPixel / pixelToHex / matSlotCenter
+      palettes.js            # 10 place palettes mapped across the 100 journey levels
+      textures.js            # 2x procedural texture baker (hex tiles, pandas, lanterns, mats, props)
+      GameScene.js           # Phaser scene: scenery, river, mats, troupes, previews, input, choreography
+      # Phase 2 splits out: app.js (quality tiers), layers/, anim/ (event → TweenChain director), scenes/HudScene.js
     ui/                      # PHASE 4 — DOM screens (title/map/shop/settings/how) + dialogs + HUD bindings
     audio/                   # PHASE 4 — port of AudioSys (Web Audio synth)
     platform/                # PHASE 4 — PWA install/update, SW registration, haptics
   test/
     engine.test.mjs          # DONE — 15 node:test cases (legacy self-tests 1–13 + save/economy/fallback)
-    smoke.cjs                # DONE — Playwright smoke for the Phaser scaffold (10 checks)
+    layout.test.mjs          # DONE — 7 node:test cases for hex/layout maths incl. legacy DIRS quirks
+    smoke.cjs                # DONE — Playwright boot/render/resize smoke (15 checks)
+    phase1.cjs               # DONE — Playwright Phase 1 suite (69 checks: input, previews, HUD, dialogs, mobile, cosmetics, complex levels)
     parity.cjs               # DONE — compares 15 sampled levels against legacy findLevel() via Playwright
   package.json               # scripts + pinned phaser 4.3.0 (provenance; not needed to run)
 ```
@@ -173,8 +176,8 @@ v2/
 | Phase | Scope | Exit criteria | Status |
 |---|---|---|---|
 | **0. Prep** | Branch, vendor Phaser, extract pure engine + worker + save/economy, unit tests, Phaser scaffold, smoke + parity scripts, this plan | Unit 15/15, smoke 10/10, parity 15/15, zero console errors | **DONE** |
-| **1. Renderer foundation** | Layout maths, texture baker, `GameScene` renders a real level from `G.state`, pointer + keyboard input with one-tap touch, hover/focus preview, resize | Level 1–2 playable start-to-finish on v2 scene with plain sprites (no fancy FX yet); layout matches legacy fit on phone + desktop | next |
-| **2. Motion & FX** | Event→TweenChain director, roll/bump/land/collect/depart/reveal/gateOpen, particles, lantern glow, river animation, place palettes, reduced-motion path | All mechanics visually readable; feels better than legacy; 60 fps budget on reference phone | planned |
+| **1. Renderer foundation** | Layout maths, texture baker, `GameScene` renders a real level from `G.state`, pointer + keyboard input with one-tap touch, hover/focus preview, resize | Level 1–2 playable start-to-finish on v2 scene with plain sprites (no fancy FX yet); layout matches legacy fit on phone + desktop | **DONE** — engine 15/15, layout 7/7, smoke 15/15, phase1 69/69 (DPR2 desktop + phone, level 1 win → level 2, level 31/70, cosmetics) |
+| **2. Motion & FX** | Event→TweenChain director, roll/bump/land/collect/depart/reveal/gateOpen, particles, lantern glow, river animation, place palettes, reduced-motion path | All mechanics visually readable; feels better than legacy; 60 fps budget on reference phone | next |
 | **3. Full game controller** | `loadLevel`, commit/undo, helpers (spare mat, whistle, hint via worker), tooltips, modes (journey/nightly/endless), autosave/resume, HUD | All 100 levels + nightly + endless playable in v2; save format and positions identical | planned |
 | **4. Screens, audio, PWA** | Title, map, shop (live previews from baked textures), settings, how-to, dialogs; restyled CSS; audio port; manifest icons; v2 service worker + update button | Full feature parity with legacy; installable/offline; shop/rooms polished | planned |
 | **5. Verification & cutover** | Port e2e/nightly/persist/sw-update/mobile/playtest suites to v2, acceptance pass, perf + a11y audit, promote `v2/` to root, bump SW, update README/HANDOFF | All legacy suites pass against v2; legacy files removed; Pages serves new build | planned |
@@ -186,14 +189,15 @@ v2/
 ## 8. Verification commands
 
 ```bash
-# unit tests (pure engine, Node only) — 15 pass, ~11 s
-cd v2 && node --test test/engine.test.mjs
+# unit tests (pure engine + layout maths, Node only) — 22 pass, ~16 s
+cd v2 && node --test test/engine.test.mjs test/layout.test.mjs
 
 # static server for repo root (any port; scripts default to 8123)
 python3 -m http.server 8123 --directory . &
 
-# Phaser scaffold smoke (Playwright; installed outside repo in /tmp/pwrun here)
-NODE_PATH=/tmp/pwrun/node_modules node v2/test/smoke.cjs       # 10/10, screenshots /tmp/v2-scaffold*.png
+# browser suites (Playwright; installed outside repo in /tmp/pwrun here)
+NODE_PATH=/tmp/pwrun/node_modules node v2/test/smoke.cjs       # 15/15, screenshots /tmp/v2-phase1-smoke*.png
+NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase1.cjs      # 69/69, screenshots /tmp/v2-phase1/*.png
 
 # legacy ↔ v2 board parity
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/parity.cjs      # 15/15 identical boards
@@ -205,6 +209,13 @@ Phone network access for manual checks: `http://localhost:8123/v2/`.
 
 ## 9. Findings, risks, and decisions to make
 
+**Phase 1 notes (resolved defaults):**
+
+- **Hi-DPI strategy:** `Phaser.Scale.NONE` + manual `scale.resize(cssW*dpr, cssH*dpr)` with the scene's `world` container scaled by `dpr` (capped at 2). All layout, input hit-testing and scene coordinates stay in CSS pixels. Verified at DPR2 desktop (canvas 2200×1520) and phone 390×844 (canvas 780×1688).
+- **Legacy hex quirk:** engine `DIRS` offset steps do not always match ideal pointy-top angles (even rows dir 1 is 3R at -30°, dir 2 points to -60°; odd rows dir 4 is 3R at 150°, dir 5 points to 120°). Parity/rules stay frozen; the scene derives arrow/tilt/roll angles from the actual next-cell pixel vector (`GameScene.troupeAngle`), documented in `layout.test.mjs`.
+- **Phaser 4 Graphics facts:** `fillRadialGradient(x, y, innerR, outerR, stops)` takes 5 args (not 6); `fillStyle` needs numeric colours (hex strings render black); textures are baked at 2× via `Graphics.scaleCanvas(2,2)` + `generateTexture`, so `setScale` divides by `TEX_SCALE` while `setDisplaySize` uses CSS pixels.
+- **Input semantics:** one-tap touch remembers the pressed troupe across pointer drift (`touch-action:none` + pointer capture + synthetic `press` fallback); busy gate rejects input while the move choreography runs; confirm mode arms on first tap and sends on second.
+
 **Finding (already hit in the scaffold):** Phaser 4.3.0 **camera-wide external filters**
 (`cameras.main.filters.external.addVignette`) blanked almost the entire scene under
 headless Chromium + SwiftShader — the scene rendered correctly the moment the filter was
@@ -214,8 +225,8 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 
 **Risks / to investigate**
 
-- **Hi-DPI crispness** — Phaser 4 canvas sizing under `Scale.RESIZE` vs devicePixelRatio; pick an explicit strategy (resolution/zoom cap) in Phase 1.
-- **WebGL fallback** — Canvas renderer in 4.3 lacks filters/lighting/gradients; decide minimum experience and messaging.
+- **Hi-DPI crispness** — resolved in Phase 1 (`Scale.NONE` + manual backing store at capped DPR2, world scaled by DPR); real-device check still pending in Phase 5.
+- **WebGL fallback** — Canvas renderer in 4.3 lacks filters/lighting/gradients; Phase 1 keeps `Phaser.AUTO` + a toast notice when falling back, flat-canvas visual parity still to verify.
 - **Phaser 4 freshness** — v4 is newer than the widely known v3; pin 4.3.0 and rely on the shipped `types/phaser.d.ts` + `skills/` docs. Do not copy v3-only APIs.
 - **Bundle weight** — 411 KB gzip Phaser on first load; service-worker precache solves repeat visits; keep an eye on mobile cold start.
 - **Generator parity** — any future generator change must be a deliberate versioned decision (save compatibility), not an accident. The parity test only samples 15 levels; re-run a full 100-level check before cutover.
@@ -235,7 +246,11 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 - `v2/vendor/phaser/` — Phaser 4.3.0 ESM + licence (from npm `phaser@4.3.0`).
 - `v2/src/engine/` — the complete pure rules engine, generator, solver/bots, economy, module worker + client, exported via `index.js`.
 - `v2/src/state/save.js` — save defaults/validation/two-store persistence with injectable storage.
-- `v2/src/render/scaffoldScene.js` + `v2/src/main.js` + `v2/index.html` — working Phaser 4 proof scene (sky gradient, glow-filtered moon, river, tweened lanterns, particles, hex meadow, panda tokens) with live probe overlay and worker-generated level-1 readout.
+- `v2/src/game/context.js`, `v2/src/game/session.js` — Phase 1 session state machine (load, tryMove with busy gate, undo, restart, hover/focus/confirm, events) shared by the DOM HUD and scene.
+- `v2/src/render/layout.js`, `palettes.js`, `textures.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker and the live Phaser `GameScene` (scenery, river with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, roll/land/collect/depart/reveal/gateOpen choreography, reduced-motion path, DPR-aware resize, pointer + keyboard input).
+- `v2/index.html`, `v2/styles.css`, `v2/src/main.js` — game shell with DOM HUD (level/place, next-colour dot, lanterns left, free mats, moves, Undo/Restart), dock hint, toast, win (stars + Next/Replay) and stuck dialogs, loading overlay; `?level=N` deep link; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`.
 - `v2/test/engine.test.mjs` — 15/15 pass.
-- `v2/test/smoke.cjs` — 10/10 pass (zero console/page errors, WebGL active, worker generated level 1, tweens live, resize works).
+- `v2/test/layout.test.mjs` — 7/7 pass.
+- `v2/test/smoke.cjs` — 15/15 pass (boot, Phaser 4.3.0 WebGL, worker, level 1 state, scene layers/views, HUD, DPR1 canvas, resize, screenshots).
+- `v2/test/phase1.cjs` — 69/69 pass (DPR2 render + hover preview + resize + stuck dialog; mouse/keyboard play with undo/restart/busy gate/win/next level/save; unreduced choreography; mobile touch layout/tap/remembered press on drift; confirm mode; cosmetics; level 31 rocks/gates/sleepers/reject toast; level 70 twin rivers/3 mats).
 - `v2/test/parity.cjs` — 15/15 sampled levels byte-identical to legacy `findLevel()`.
