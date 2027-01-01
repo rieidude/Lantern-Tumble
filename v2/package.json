@@ -9,6 +9,7 @@
     "serve": "python3 -m http.server 8123 --directory ..",
     "test:browser": "node test/smoke.cjs",
     "test:phase1": "node test/phase1.cjs",
+    "test:phase2": "node test/phase2.cjs",
     "test:parity": "node test/parity.cjs"
   },
   "dependencies": {

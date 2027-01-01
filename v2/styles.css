@@ -176,6 +176,20 @@ html, body {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
+/* Win sheet lands lightly so the river lantern cascade stays visible behind it. */
+#winDlg {
+  background: rgba(3, 7, 18, 0.22);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+#winDlg .sheet {
+  background: linear-gradient(165deg, rgba(27, 39, 67, 0.94) 0%, rgba(16, 26, 48, 0.94) 62%, rgba(12, 20, 38, 0.94) 100%);
+  animation: sheetPop 0.34s cubic-bezier(0.2, 1.2, 0.35, 1) both;
+}
+@keyframes sheetPop {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 .sheet {
   width: min(360px, 100%);
   padding: 24px 22px 20px;

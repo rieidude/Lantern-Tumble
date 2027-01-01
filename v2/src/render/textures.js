@@ -14,6 +14,8 @@ export const GATE_TEX = { w: 32, h: 32, cx: 16, cy: 16, unit: 22 };
 export const BLANKET_TEX = { w: 32, h: 24, cx: 16, cy: 12, unit: 20 };
 export const HEX_TEX = { w: 116, h: 128, cx: 58, cy: 64, r: 56 };
 export const MAT_TEX = { w: 160, h: 72 };
+/* White, tintable FX sprites (sizes in logical CSS px). */
+export const FX_TEX = { ring: 96, star: 48, star4: 36, dust: 48, petal: 28 };
 
 const OUTLINE = 0x3a2a20;
 const V = (x, y) => new Phaser.Math.Vector2(x, y);
@@ -132,6 +134,73 @@ export function bakeCommon(scene) {
       { color: 0x000000, alpha: 0.62, offset: 1 },
     ]);
     g.fillRect(0, 0, 256, 256);
+  });
+
+  /* ---------- motion / FX sprites (white so images can tint them) ---------- */
+  bakeTexture(scene, "fx_ring", FX_TEX.ring, FX_TEX.ring, (g) => {
+    g.fillStyle(0xffffff, 1);
+    g.fillRadialGradient(48, 48, 27, 48, [
+      { color: 0xffffff, alpha: 0, offset: 0 },
+      { color: 0xffffff, alpha: 0.5, offset: 0.58 },
+      { color: 0xffffff, alpha: 0.18, offset: 0.8 },
+      { color: 0xffffff, alpha: 0, offset: 1 },
+    ]);
+    g.fillCircle(48, 48, 48);
+    g.lineStyle(5.5, 0xffffff, 0.95);
+    g.strokeCircle(48, 48, 37);
+    g.lineStyle(2, 0xffffff, 0.65);
+    g.strokeCircle(48, 48, 43);
+  });
+
+  bakeTexture(scene, "fx_star", FX_TEX.star, FX_TEX.star, (g) => {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 === 0 ? 21 : 9;
+      pts.push(V(24 + Math.cos(a) * rr, 24 + Math.sin(a) * rr));
+    }
+    g.fillStyle(0xffffff, 0.5);
+    g.fillRadialGradient(24, 24, 2, 24, [
+      { color: 0xffffff, alpha: 0.55, offset: 0 },
+      { color: 0xffffff, alpha: 0.16, offset: 0.6 },
+      { color: 0xffffff, alpha: 0, offset: 1 },
+    ]);
+    g.fillCircle(24, 24, 24);
+    g.fillStyle(0xffffff, 1);
+    g.fillPoints(pts, true, true);
+  });
+
+  bakeTexture(scene, "fx_star4", FX_TEX.star4, FX_TEX.star4, (g) => {
+    const c = 18, long = 17, short = 4.2;
+    const pts = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const rr = i % 2 === 0 ? long : short;
+      pts.push(V(c + Math.cos(a) * rr, c + Math.sin(a) * rr));
+    }
+    g.fillStyle(0xffffff, 0.95);
+    g.fillPoints(pts, true, true);
+    g.fillStyle(0xffffff, 0.9);
+    g.fillCircle(c, c, 3);
+  });
+
+  bakeTexture(scene, "fx_dust", FX_TEX.dust, FX_TEX.dust, (g) => {
+    const puffs = [[24, 28, 15], [14, 32, 10], [35, 33, 11], [24, 20, 9]];
+    for (const [x, y, r] of puffs) {
+      g.fillStyle(0xffffff, 0.55);
+      g.fillRadialGradient(x, y, 0, r, [
+        { color: 0xffffff, alpha: 0.62, offset: 0 },
+        { color: 0xffffff, alpha: 0, offset: 1 },
+      ]);
+      g.fillCircle(x, y, r);
+    }
+  });
+
+  bakeTexture(scene, "fx_petal", FX_TEX.petal, FX_TEX.petal, (g) => {
+    g.fillStyle(0xffffff, 0.96);
+    g.fillEllipse(14, 14, 22, 12);
+    g.fillStyle(0xffffff, 0.4);
+    g.fillEllipse(12, 12, 12, 5);
   });
 }
 

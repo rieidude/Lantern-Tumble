@@ -2,7 +2,7 @@
 
 **Branch:** `recode/v2-graphics`
 **Scaffold:** `v2/` (legacy game at the repo root is untouched and still the shippable build)
-**Status:** Phase 1 (renderer foundation) complete — real `GameScene` renders live levels with input, hit-testing and previews; engine + layout + browser tests green. Next: Phase 2 (motion & FX).
+**Status:** Phase 2 (motion & FX) complete — `GameScene` renders live levels with input, hit-testing, previews and a full Phaser 4 motion & FX director (hops, pops, rejects, reveal/gate, win cascade, reduced path); engine + layout + browser tests green. Next: Phase 3 (full game controller).
 
 ---
 
@@ -177,7 +177,7 @@ v2/
 |---|---|---|---|
 | **0. Prep** | Branch, vendor Phaser, extract pure engine + worker + save/economy, unit tests, Phaser scaffold, smoke + parity scripts, this plan | Unit 15/15, smoke 10/10, parity 15/15, zero console errors | **DONE** |
 | **1. Renderer foundation** | Layout maths, texture baker, `GameScene` renders a real level from `G.state`, pointer + keyboard input with one-tap touch, hover/focus preview, resize | Level 1–2 playable start-to-finish on v2 scene with plain sprites (no fancy FX yet); layout matches legacy fit on phone + desktop | **DONE** — engine 15/15, layout 7/7, smoke 15/15, phase1 69/69 (DPR2 desktop + phone, level 1 win → level 2, level 31/70, cosmetics) |
-| **2. Motion & FX** | Event→TweenChain director, roll/bump/land/collect/depart/reveal/gateOpen, particles, lantern glow, river animation, place palettes, reduced-motion path | All mechanics visually readable; feels better than legacy; 60 fps budget on reference phone | next |
+| **2. Motion & FX** | Event→TweenChain director, roll/bump/land/collect/depart/reveal/gateOpen, particles, lantern glow, river animation, place palettes, reduced-motion path | All mechanics visually readable; feels better than legacy; 60 fps budget on reference phone | **DONE** — motion 49/49 (unreduced/reduced, rejects, reveal/gate, win cascade counts, twin rivers, resize-during-move); real-device 60 fps budget still to measure in Phase 5 |
 | **3. Full game controller** | `loadLevel`, commit/undo, helpers (spare mat, whistle, hint via worker), tooltips, modes (journey/nightly/endless), autosave/resume, HUD | All 100 levels + nightly + endless playable in v2; save format and positions identical | planned |
 | **4. Screens, audio, PWA** | Title, map, shop (live previews from baked textures), settings, how-to, dialogs; restyled CSS; audio port; manifest icons; v2 service worker + update button | Full feature parity with legacy; installable/offline; shop/rooms polished | planned |
 | **5. Verification & cutover** | Port e2e/nightly/persist/sw-update/mobile/playtest suites to v2, acceptance pass, perf + a11y audit, promote `v2/` to root, bump SW, update README/HANDOFF | All legacy suites pass against v2; legacy files removed; Pages serves new build | planned |
@@ -198,6 +198,7 @@ python3 -m http.server 8123 --directory . &
 # browser suites (Playwright; installed outside repo in /tmp/pwrun here)
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/smoke.cjs       # 15/15, screenshots /tmp/v2-phase1-smoke*.png
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase1.cjs      # 69/69, screenshots /tmp/v2-phase1/*.png
+NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase2.cjs      # 49/49, screenshots /tmp/v2-phase2/*.png
 
 # legacy ↔ v2 board parity
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/parity.cjs      # 15/15 identical boards
@@ -215,6 +216,16 @@ Phone network access for manual checks: `http://localhost:8123/v2/`.
 - **Legacy hex quirk:** engine `DIRS` offset steps do not always match ideal pointy-top angles (even rows dir 1 is 3R at -30°, dir 2 points to -60°; odd rows dir 4 is 3R at 150°, dir 5 points to 120°). Parity/rules stay frozen; the scene derives arrow/tilt/roll angles from the actual next-cell pixel vector (`GameScene.troupeAngle`), documented in `layout.test.mjs`.
 - **Phaser 4 Graphics facts:** `fillRadialGradient(x, y, innerR, outerR, stops)` takes 5 args (not 6); `fillStyle` needs numeric colours (hex strings render black); textures are baked at 2× via `Graphics.scaleCanvas(2,2)` + `generateTexture`, so `setScale` divides by `TEX_SCALE` while `setDisplaySize` uses CSS pixels.
 - **Input semantics:** one-tap touch remembers the pressed troupe across pointer drift (`touch-action:none` + pointer capture + synthetic `press` fallback); busy gate rejects input while the move choreography runs; confirm mode arms on first tap and sends on second.
+
+**Phase 2 notes (resolved defaults):**
+
+- **Director shape:** `src/render/motion.js` (`MotionDirector`, `scene.motion`) owns the whole event→animation timeline: hop chain (`tweens.chain` on a proxy object with per-hop `onUpdate`), ghost lantern flights, lane pops/follower slides/tail refills, pip pulse, reveal/gate/reject FX and the win cascade. `GameScene` keeps the 11 layers and exposes hooks (`onMove`, `setGateOpen`, `animReveal`, `onReject`, `onWin`); `motion.counts` records moves/hops/lands/pops/departures/reveals/gates/bumps/pipPops/win cascades for tests.
+- **Particles & FX textures:** white tintable `fx_ring`, `fx_star`, `fx_star4`, `fx_dust`, `fx_petal` baked at 2× in `bakeCommon`; reusable emitters `burst`, `stars`, `dust`, `trail`, `confetti`, `riverSparkles` live on the `fx`/`ambient` layers. Transient FX sprites tween themselves out and destroy; `fullBuild` removes them while keeping `fxG` alive (fixed a Phase 1 cleanup that destroyed `fxG`).
+- **River lanes:** `GameScene.buildRiverLights` now builds `riverLanes` (`{li, queue, imgs, fx, cy, r, step, showCount, bob, glow, ring, nextLbl, entry, ...}`) and keeps `riverFronts` for Phase 1 tests. Popping a lane shifts the queue, slides followers, refills the visible window from the queue (also instantly in reduced motion) and updates the NEXT glow/label tint.
+- **Win cascade:** fires non-blocking on the `win` event (~2.8 s game time; deterministic totals on a solved level with 4 mats: 38 rings, 9 bursts, 300 stars) while the DOM win dialog opens immediately. `styles.css` lightens `#winDlg`'s backdrop (rgba(3,7,18,0.22) + 2px blur) and gives its sheet a short pop so the cascade shows behind it; reduced motion counts the cascade but draws nothing.
+- **Reduced motion:** no ambient tweens/particles, no confetti/river sparkles, no hop chain/ghost/rings/stars/confetti/win cascade; lane updates are instant and the move is a short tween. Counters still record logical events.
+- **Headless timing:** Playwright SwiftShader renders ~7 fps, and Phaser's smoothed `delta` (≈16.7 ms/frame) makes game time run several times slower than wall time — Phase 2 tests use `settings.reduced` where possible and generous `waitForFunction` timeouts, with a small number of full-speed scenarios. Real-device 60 fps validation remains a Phase 5 item.
+- **Bug caught by tests:** reduced `popLane` originally returned before refilling the visible lane window (lane shrank mid-move) and the blocked-reject path passed the session wrapper instead of `s.state` to `pathCells` (no blocker ring/✕); both fixed and pinned by `phase2.cjs`.
 
 **Finding (already hit in the scaffold):** Phaser 4.3.0 **camera-wide external filters**
 (`cameras.main.filters.external.addVignette`) blanked almost the entire scene under
@@ -247,10 +258,11 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 - `v2/src/engine/` — the complete pure rules engine, generator, solver/bots, economy, module worker + client, exported via `index.js`.
 - `v2/src/state/save.js` — save defaults/validation/two-store persistence with injectable storage.
 - `v2/src/game/context.js`, `v2/src/game/session.js` — Phase 1 session state machine (load, tryMove with busy gate, undo, restart, hover/focus/confirm, events) shared by the DOM HUD and scene.
-- `v2/src/render/layout.js`, `palettes.js`, `textures.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker and the live Phaser `GameScene` (scenery, river with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, roll/land/collect/depart/reveal/gateOpen choreography, reduced-motion path, DPR-aware resize, pointer + keyboard input).
+- `v2/src/render/layout.js`, `palettes.js`, `textures.js`, `motion.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker (incl. white FX sprites), the `MotionDirector` (hops, lantern pops, lane refills, pip pulse, rejects, reveal/gate, win cascade, reduced path, counters) and the live Phaser `GameScene` (scenery, river lanes with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, DPR-aware resize, pointer + keyboard input).
 - `v2/index.html`, `v2/styles.css`, `v2/src/main.js` — game shell with DOM HUD (level/place, next-colour dot, lanterns left, free mats, moves, Undo/Restart), dock hint, toast, win (stars + Next/Replay) and stuck dialogs, loading overlay; `?level=N` deep link; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`.
 - `v2/test/engine.test.mjs` — 15/15 pass.
 - `v2/test/layout.test.mjs` — 7/7 pass.
 - `v2/test/smoke.cjs` — 15/15 pass (boot, Phaser 4.3.0 WebGL, worker, level 1 state, scene layers/views, HUD, DPR1 canvas, resize, screenshots).
 - `v2/test/phase1.cjs` — 69/69 pass (DPR2 render + hover preview + resize + stuck dialog; mouse/keyboard play with undo/restart/busy gate/win/next level/save; unreduced choreography; mobile touch layout/tap/remembered press on drift; confirm mode; cosmetics; level 31 rocks/gates/sleepers/reject toast; level 70 twin rivers/3 mats).
+- `v2/test/phase2.cjs` — 49/49 pass (FX textures/emitters/lanes; unreduced hop chain + busy gate + counters + FX cleanup; blocked/sleepy/noMat rejects; reveal x2 + gateOpen; full unreduced win cascade + lightened dialog backdrop + exact cascade totals; reduced path + direct lane pop + resize during move + reduced win; twin-river lane pops/reveal/gate).
 - `v2/test/parity.cjs` — 15/15 sampled levels byte-identical to legacy `findLevel()`.

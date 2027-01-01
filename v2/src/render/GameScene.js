@@ -9,6 +9,7 @@ import { colourInfo } from "../game/session.js";
 import { ctx } from "../game/context.js";
 import { computeLayout, hexToPixel, pixelToHex, matSlotCenter, clamp } from "./layout.js";
 import { paletteForLevel, paletteIndexForLevel } from "./palettes.js";
+import { MotionDirector } from "./motion.js";
 import {
   bakeCommon, bakeProps, ensureHexTexture, ensureMatTexture, ensurePandaTexture, ensureLanternTexture,
   LANTERN_TEX, PANDA_TEX, ROCK_TEX, GATE_TEX, BLANKET_TEX, HEX_TEX, TEX_SCALE,
@@ -96,6 +97,9 @@ export class GameScene extends Phaser.Scene {
     this.handlers = [];
     this.fireflies = null;
     this.burst = null;
+    this.riverLanes = [];
+    this._prevLitPips = null;
+    this.motion = new MotionDirector(this);
     this.ready = false;
 
     bakeCommon(this);
@@ -263,17 +267,23 @@ export class GameScene extends Phaser.Scene {
     this.moveToken++;
     this.clearPress();
     if (this.tweens) this.tweens.killAll();
+    if (this.motion) this.motion.reset();
     this.animTargets = [];
     this.views = { troupes: new Map(), mats: [], gates: [], rocks: [] };
     this.riverFronts = [];
+    this.riverLanes = [];
+    this._prevLitPips = null;
     this.previewActive = false;
     for (const c of [this.dynRiver, this.dynMats, this.dynProps, this.dynTroupes, this.dynLabels]) c.removeAll(true);
     this.previewG.clear();
     this.pipsG.clear();
     this.fxG.clear();
     if (this.fireflies) { this.fireflies.destroy(); this.fireflies = null; }
-    if (this.burst) { this.burst.destroy(); this.burst = null; }
-    this.layers.fx.removeAll(true);
+    this.burst = null;
+    // drop transient FX sprites but keep the persistent fxG graphics object
+    for (const c of this.layers.fx.list.slice()) {
+      if (c !== this.fxG) this.layers.fx.remove(c, true);
+    }
     this.layers.ambient.removeAll(true);
 
     const s = this.session && this.session.state;
@@ -559,18 +569,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   buildBurst() {
-    const e = this.add.particles(0, 0, "spark", {
-      speed: { min: 26, max: 128 },
-      angle: { min: 0, max: 360 },
-      lifespan: { min: 320, max: 700 },
-      scale: { start: 0.55, end: 0 },
-      alpha: { start: 1, end: 0.2 },
-      tint: [0xffe9a8, 0xfff6dc, 0xffcf6e],
-      blendMode: "ADD",
-      emitting: false,
-    });
-    this.layers.fx.add(e);
-    this.burst = e;
+    if (!this.motion) return;
+    this.motion.buildEmitters();
+    this.burst = this.motion.emitters ? this.motion.emitters.burst : null;
   }
 
   makeLabel(x, y, text, sizeCss, opts = {}) {
@@ -592,11 +593,13 @@ export class GameScene extends Phaser.Scene {
   syncState() {
     const s = this.session && this.session.state;
     if (!s || !this.layout) return;
+    if (this.motion) this.motion.syncClear();
     for (const o of this.animTargets) { try { this.tweens.killTweensOf(o); } catch (e) {} }
     this.animTargets = [];
     for (const c of [this.dynRiver, this.dynMats, this.dynProps, this.dynTroupes, this.dynLabels]) c.removeAll(true);
     this.views = { troupes: new Map(), mats: [], gates: [], rocks: [] };
     this.riverFronts = [];
+    this.riverLanes = [];
     this.previewG.clear();
     this.pipsG.clear();
 
@@ -634,6 +637,7 @@ export class GameScene extends Phaser.Scene {
       const fx = lx + r + 3;
       const hex = colNum(front.c);
       const sc = r / (LANTERN_TEX.r * TEX_SCALE);
+      const step = 2 * r * 0.9 + 7;
 
       // water glow + reflection
       const glow = this.add.image(fx, cy + r * 0.18, "glow")
@@ -653,26 +657,44 @@ export class GameScene extends Phaser.Scene {
       dashedCircle(ring, fx, cy, r + 4, 4, 3, 2.2, 0xf7ce3e, 0.95);
       this.dynRiver.add(ring);
 
-      // front lantern
-      const key = ensureLanternTexture(this, shape, front.c, largeSym, false);
-      const img = this.add.image(fx, cy, key).setOrigin(0.5, LANTERN_TEX.originY).setScale(sc);
-      this.dynRiver.add(img);
+      // lantern images live in a gently bobbing lane container so pops and
+      // follower slides animate in lane-local coordinates
+      const bob = this.add.container(0, 0);
+      this.dynRiver.add(bob);
+      const imgs = [];
+      const queue = line.map(c => c.c);
+      const maxShow = Math.min(show, line.length);
+      for (let i = 0; i < maxShow; i++) {
+        const x = fx + step * i;
+        if (i > 0 && x > lx + laneW - r * 0.8) break;
+        const key = ensureLanternTexture(this, shape, line[i].c, largeSym, false);
+        const img = this.add.image(x, cy, key)
+          .setOrigin(0.5, LANTERN_TEX.originY)
+          .setScale(i === 0 ? sc : sc * 0.78)
+          .setAlpha(i === 0 ? 1 : 0.94);
+        bob.add(img);
+        imgs.push(img);
+      }
+      if (!reduced && imgs.length) {
+        this.tweens.add({
+          targets: bob, y: -Math.max(1.6, r * 0.11),
+          duration: 1500 + li * 240, yoyo: true, repeat: -1, ease: "Sine.easeInOut",
+          delay: 200 + li * 130,
+        });
+        this.animTargets.push(bob);
+      }
 
       const next = this.makeLabel(fx, y + 2, "NEXT", 9, { origin: [0.5, 0.5], color: "#F7CE3E", fontStyle: "bold" });
       this.dynLabels.add(next);
 
-      // followers
-      const step = 2 * r * 0.9 + 7;
-      for (let i = 1; i < Math.min(show, line.length); i++) {
-        const l = line[i];
-        const x = fx + step * i;
-        if (x > lx + laneW - r * 0.8) break;
-        const fkey = ensureLanternTexture(this, shape, l.c, largeSym, false);
-        const fimg = this.add.image(x, cy, fkey).setOrigin(0.5, LANTERN_TEX.originY).setScale(sc * 0.78).setAlpha(0.94);
-        this.dynRiver.add(fimg);
-      }
-
-      this.riverFronts.push({ x: fx, y: cy, r, colour: front.c, img, glow, used: false });
+      const entry = { x: fx, y: cy, r, colour: front.c, img: imgs[0] || null, glow, used: false, lane: null };
+      const lane = {
+        li, queue, imgs, fx, cy, r, sc, step, showCount: imgs.length,
+        bob, glow, ring, nextLbl: next, entry, shape, largeSym, lx, laneW,
+      };
+      entry.lane = lane;
+      this.riverFronts.push(entry);
+      this.riverLanes.push(lane);
     });
   }
 
@@ -849,6 +871,7 @@ export class GameScene extends Phaser.Scene {
           .setRotation(angle * 0.18)
           .setVisible(!t.sleepy);
         img.baseScale = img.scaleX;
+        img.baseY = ly;
         cont.add(img);
         pandas.push(img);
         const bl = this.add.image(lx, ly, "blanket")
@@ -903,7 +926,7 @@ export class GameScene extends Phaser.Scene {
     const g = this.pipsG;
     g.clear();
     const ss = this.session && this.session.startState;
-    if (!ss || !s || !this.layout) { this.fedLabel.setVisible(false); return; }
+    if (!ss || !s || !this.layout) { this.fedLabel.setVisible(false); this._prevLitPips = null; return; }
     let init = 0;
     for (const t of ss.troupes) init += CAP[t.size] || 2;
     const left = s.rivers.reduce((a, l) => a + l.length, 0);
@@ -913,9 +936,11 @@ export class GameScene extends Phaser.Scene {
     this.fedLabel.setPosition(this.W / 2, y - 12).setVisible(true);
     const n = 12;
     const gap = Math.max(9, Math.min(24, (this.W - 110) / n));
+    let lit = 0;
     for (let i = 0; i < n; i++) {
       const x = this.W / 2 + (i - (n - 1) / 2) * gap;
       const on = (i + 1) / n <= pct + 1e-9;
+      if (on) lit++;
       if (on) { g.fillStyle(0xfff3c4, 0.35); g.fillCircle(x, y, 5.6); }
       g.fillStyle(on ? 0xf7ce3e : 0xfbf1dc, on ? 1 : 0.16);
       g.fillEllipse(x, y, 6.4, 7.8);
@@ -924,6 +949,10 @@ export class GameScene extends Phaser.Scene {
       g.fillStyle(on ? 0x8a6a2a : 0x8d95a3, on ? 1 : 0.3);
       g.fillRect(x - 2.1, y - 5, 4.2, 1.6);
     }
+    if (this._prevLitPips != null && lit > this._prevLitPips && this.motion) {
+      this.motion.pulsePips(this._prevLitPips, lit);
+    }
+    this._prevLitPips = lit;
   }
 
   /* ======================= preview ======================= */
@@ -1122,268 +1151,36 @@ export class GameScene extends Phaser.Scene {
     else if (key === "Escape") { s.clearPreview(); this.clearPress(); }
   }
 
-  /* ======================= move choreography ======================= */
+  /* ======================= motion director hooks ======================= */
 
   onMove(payload) {
-    const session = this.session;
-    if (!session || !this.layout) return;
-    const L = this.layout;
-    const scene = this;
-    const { events, troupeId } = payload;
-    const reduced = this.reducedMotion();
-    const D = (ms) => reduced ? Math.max(36, Math.round(ms * 0.3)) : ms;
-    const tok = this.moveToken;
-    const schedule = (ms, fn) => {
-      this.time.delayedCall(ms, () => { if (tok === scene.moveToken) fn(); });
-    };
-
-    const evs = events || [];
-    const rollEv = evs.find(e => e.type === "roll");
-    const landEv = evs.find(e => e.type === "land");
-    const view = this.views.troupes.get(troupeId);
-    const matIdx = landEv ? landEv.mat : -1;
-    const matView = matIdx >= 0 ? this.views.mats[matIdx] : null;
-
-    const finish = () => {
-      if (!scene.session || !scene.session.animBusy) return;
-      scene.session.finishMove();
-      if (scene.pendingResize) scene.applyViewport();
-    };
-
-    if (!view || !matView || !rollEv) {
-      schedule(D(80), finish);
+    if (!this.motion) {
+      if (this.session && this.session.animBusy) this.session.finishMove();
       return;
     }
-
-    const dirAng = this.troupeAngle(view.t.head, rollEv.dir != null ? rollEv.dir : view.dir);
-    const [hx, hy] = view.cellPx[0];
-    const launchX = hx + Math.cos(dirAng) * L.R;
-    const launchY = hy + Math.sin(dirAng) * L.R;
-    const [mx, my] = matSlotCenter(L, matIdx);
-    const targetX = mx;
-    const targetY = my + L.pandaLocalY;
-    const cont = view.cont;
-
-    // move the troupe view onto the fx layer for its flight
-    this.dynTroupes.remove(cont);
-    this.layers.fx.add(cont);
-    view.arrowG.setVisible(false);
-    for (const bl of view.blankets) bl.setVisible(false);
-
-    const pandaPx = L.R * 1.9;
-    const targetPandaBox = L.matPandaPx * 1.15;
-    const endScale = targetPandaBox / pandaPx;
-    const spin = TAU / 3;
-
-    this.previewG.clear();
-    this.previewActive = false;
-    const actions = [];
-    for (const ev of evs) {
-      if (ev.type === "collect" || ev.type === "depart" || ev.type === "gateOpen" || ev.type === "reveal") actions.push(ev);
-    }
-
-    function land() {
-      if (cont && cont.active) cont.destroy();
-      if (matView && matView.cont && matView.cont.active) {
-        matView.setOccupant(view.colour, view.size, 0, true);
-        matView.bounce();
-        matView.pulse();
-      }
-      if (scene.burst) scene.burst.explode(reduced ? 4 : 12, targetX, targetY);
-      schedule(D(90), () => playActions(0));
-    }
-
-    function playActions(i) {
-      if (tok !== scene.moveToken) return;
-      if (i >= actions.length) { schedule(D(110), finish); return; }
-      const a = actions[i];
-      if (a.type === "collect") collectAction(a, scene.views.mats[a.mat], () => playActions(i + 1));
-      else if (a.type === "depart") departAction(a, scene.views.mats[a.mat], () => playActions(i + 1));
-      else if (a.type === "gateOpen") {
-        scene.setGateOpen(a, true);
-        schedule(D(140), () => playActions(i + 1));
-      } else if (a.type === "reveal") {
-        scene.animReveal(a);
-        schedule(D(240), () => playActions(i + 1));
-      } else playActions(i + 1);
-    }
-
-    function collectAction(ev, mv, done) {
-      if (!mv) { schedule(D(60), done); return; }
-      const cx = mv.cont.x, cy = mv.cont.y;
-      const tx = cx, ty = cy + L.matH * 0.24;
-      let entry = null;
-      for (const f of scene.riverFronts) {
-        if (!f.used && f.colour === ev.colour) { entry = f; break; }
-      }
-      const sx = entry ? entry.x : L.river.x + L.river.w / 2;
-      const sy = entry ? entry.y : L.river.y + L.river.h / 2;
-      const sr = entry ? entry.r : 14;
-      const key = ensureLanternTexture(scene, (scene.save && scene.save.shape) || "round", ev.colour,
-        !!(scene.save && scene.save.settings && scene.save.settings.largeSym));
-      if (entry) entry.used = true;
-      if (reduced) {
-        if (entry && entry.img && entry.img.active) entry.img.setAlpha(0.12);
-        if (entry && entry.glow && entry.glow.active) entry.glow.setAlpha(0.08);
-        mv.setCarried(ev.carried, ev.cap);
-        mv.pulse();
-        schedule(30, done);
-        return;
-      }
-      if (entry) {
-        if (entry.img && entry.img.active) scene.tweens.add({ targets: entry.img, alpha: 0.12, duration: 160 });
-        if (entry.glow && entry.glow.active) scene.tweens.add({ targets: entry.glow, alpha: 0.08, duration: 160 });
-      }
-      const ghostScale = sr / (LANTERN_TEX.r * TEX_SCALE);
-      const ghost = scene.add.image(sx, sy, key)
-        .setOrigin(0.5, LANTERN_TEX.originY)
-        .setScale(ghostScale);
-      scene.layers.fx.add(ghost);
-      const p = { t: 0 };
-      const fromX = sx, fromY = sy;
-      const arc = clamp(Math.abs(ty - fromY) * 0.35, 20, 80);
-      scene.tweens.add({
-        targets: p, t: 1, duration: D(360), ease: "Cubic.easeInOut",
-        onUpdate: () => {
-          const e = p.t;
-          ghost.x = fromX + (tx - fromX) * e;
-          ghost.y = fromY + (ty - fromY) * e - Math.sin(e * Math.PI) * arc;
-          ghost.setScale(ghostScale * (1 - 0.3 * e));
-          ghost.rotation = Math.sin(e * Math.PI * 2) * 0.18;
-        },
-        onComplete: () => {
-          ghost.destroy();
-          mv.setCarried(ev.carried, ev.cap);
-          mv.pulse();
-          if (scene.burst) scene.burst.explode(6, tx, ty);
-          schedule(50, done);
-        },
-      });
-    }
-
-    function departAction(ev, mv, done) {
-      if (!mv) { schedule(D(60), done); return; }
-      if (reduced) {
-        mv.setOccupant(null, 0, 0, false);
-        schedule(30, done);
-        return;
-      }
-      scene.tweens.add({
-        targets: mv.panda, y: L.pandaLocalY - L.matH * 0.9, alpha: 0, duration: D(300), ease: "Quad.easeIn",
-      });
-      scene.tweens.add({
-        targets: mv.cont, alpha: 0.35, duration: D(300), ease: "Quad.easeIn",
-        onComplete: () => {
-          mv.setOccupant(null, 0, 0, false);
-          mv.cont.setAlpha(1);
-          mv.pulse();
-          schedule(60, done);
-        },
-      });
-    }
-
-    // Phase 1: tumble out of the meadow along the arrow
-    const proxy = { t: 0 };
-    this.tweens.add({
-      targets: proxy, t: 1, duration: D(200), ease: "Quad.easeIn",
-      onUpdate: () => {
-        const e = proxy.t;
-        cont.x = hx + (launchX - hx) * e;
-        cont.y = hy + (launchY - hy) * e - Math.sin(e * Math.PI) * L.R * 0.3;
-        cont.rotation = spin * e;
-      },
-      onComplete: () => {
-        // Phase 2: arc onto the tea mat and shrink to mat panda size
-        const p2 = { t: 0 };
-        const lift = reduced ? 0 : clamp(L.R * 2.2, 34, 96);
-        const fromX = cont.x, fromY = cont.y;
-        this.tweens.add({
-          targets: p2, t: 1, duration: D(400), ease: "Cubic.easeInOut",
-          onUpdate: () => {
-            const e = p2.t;
-            cont.x = fromX + (targetX - fromX) * e;
-            cont.y = fromY + (targetY - fromY) * e - Math.sin(e * Math.PI) * lift;
-            cont.rotation = spin * (1 + e);
-            cont.setScale(1 + (endScale - 1) * e);
-          },
-          onComplete: land,
-        });
-      },
+    this.motion.playMove(payload, () => {
+      const session = this.session;
+      if (!session || !session.animBusy) return;
+      session.finishMove();
+      if (this.pendingResize) this.applyViewport();
     });
   }
 
-  setGateOpen(ev, open) {
-    const gv = this.views.gates.find(v => v.g.q === ev.q && v.g.r === ev.r);
-    if (!gv) return;
-    gv.g.open = true;
-    gv.draw();
-    if (!this.reducedMotion()) {
-      this.tweens.add({
-        targets: gv.frame,
-        scaleX: gv.frame.scaleX * 1.14, scaleY: gv.frame.scaleY * 1.14,
-        duration: 130, yoyo: true, ease: "Quad.easeOut",
-      });
-    }
-    if (this.burst) this.burst.explode(10, gv.px, gv.py);
+  setGateOpen(ev) {
+    if (this.motion) this.motion.openGate(ev);
   }
 
   animReveal(ev) {
     const view = this.views.troupes.get(ev.troupeId);
-    if (!view) return;
-    view.sleepy = false;
-    for (const bl of view.blankets) bl.setVisible(false);
-    view.arrowG.setVisible(true);
-    const reduced = this.reducedMotion();
-    for (const im of view.pandas) {
-      im.setVisible(true);
-      if (reduced) continue;
-      const base = im.baseScale || im.scaleX;
-      im.setScale(base * 0.55);
-      this.tweens.add({ targets: im, scaleX: base, scaleY: base, duration: 260, ease: "Back.easeOut" });
-    }
-    if (!reduced && this.burst) {
-      const [hx, hy] = view.cellPx[0];
-      this.burst.explode(10, hx, hy);
-    }
+    if (this.motion) this.motion.revealTroupe(view);
   }
 
   onReject(p) {
     this.lastReject = p;
-    if (this.reducedMotion()) return;
-    const view = this.views.troupes.get(p.troupeId);
-    if (!view || !view.cont || !view.cont.active) return;
-    const baseX = view.cont.x, baseY = view.cont.y;
-    this.tweens.killTweensOf(view.cont);
-    if (p.reason === "blocked") {
-      const a = this.troupeAngle(view.t.head, view.dir);
-      const dx = Math.cos(a) * this.layout.R * 0.22, dy = Math.sin(a) * this.layout.R * 0.22;
-      this.tweens.add({
-        targets: view.cont, x: baseX + dx, y: baseY + dy,
-        duration: 70, yoyo: true, repeat: 1, ease: "Quad.easeOut",
-        onComplete: () => { if (view.cont.active) view.cont.setPosition(baseX, baseY); },
-      });
-    } else {
-      const dx = this.layout.R * 0.09;
-      this.tweens.add({
-        targets: view.cont, x: baseX + dx,
-        duration: 45, yoyo: true, repeat: 3, ease: "Sine.easeInOut",
-        onComplete: () => { if (view.cont.active) view.cont.setPosition(baseX, baseY); },
-      });
-    }
+    if (this.motion) this.motion.reject(p);
   }
 
   onWin() {
-    if (this.reducedMotion() || !this.layout) return;
-    const L = this.layout;
-    const pts = [
-      [L.W * 0.3, L.matBand.y + L.matBand.h * 0.4],
-      [L.W * 0.5, L.matBand.y + L.matBand.h * 0.28],
-      [L.W * 0.7, L.matBand.y + L.matBand.h * 0.4],
-    ];
-    pts.forEach((p, i) => {
-      this.time.delayedCall(160 + i * 150, () => {
-        if (this.burst && this.burst.active) this.burst.explode(14, p[0], p[1]);
-      });
-    });
+    if (this.motion) this.motion.win();
   }
 }
