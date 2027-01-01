@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Lantern Tumble · v2 graphics scaffold</title>
+<link rel="stylesheet" href="./styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "phaser": "./vendor/phaser/phaser.esm.min.js"
+  }
+}
+</script>
+</head>
+<body>
+<main id="stage" aria-label="Lantern Tumble v2 graphics scaffold"></main>
+<aside class="probe" aria-live="polite">
+  <p class="eyebrow">Lantern Tumble · v2 scaffold</p>
+  <h1>Graphics recode foundation</h1>
+  <p class="lede">Not the game yet — a proof that Phaser 4, the worker-generated levels and the extracted engine run together offline, with no build step.</p>
+  <dl>
+    <div><dt>Renderer</dt><dd id="probeRenderer" data-probe="renderer">booting…</dd></div>
+    <div><dt>Phaser</dt><dd id="probePhaser" data-probe="phaser">booting…</dd></div>
+    <div><dt>Engine</dt><dd id="probeEngine" data-probe="engine">generating level 1…</dd></div>
+    <div><dt>Worker</dt><dd id="probeWorker" data-probe="worker">starting…</dd></div>
+  </dl>
+</aside>
+<noscript>Lantern Tumble needs JavaScript.</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

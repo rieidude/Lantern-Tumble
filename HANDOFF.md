@@ -1,5 +1,9 @@
 # Lantern Tumble — Handoff Document
 
+> **v2 graphics recode (branch `recode/v2-graphics`):** the legacy game below
+> is untouched and still the live build. The recode plan and Phaser 4 scaffold
+> live in [`RECODE_PLAN.md`](RECODE_PLAN.md) and [`v2/`](v2/README.md).
+>
 > **Status:** Reworked and verified. The board renders on a correct pointy-top
 > hex grid, the travel direction is drawn as a bold arrow on every troupe,
 > hovering a troupe previews exactly where it will land, and the game screen
