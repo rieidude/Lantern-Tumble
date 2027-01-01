@@ -83,11 +83,12 @@ panda artwork** and the game draws that panda everywhere.
 | `apple-touch-icon.png`, `favicon-32.png` | Generated iOS home icon and browser tab icon. | Yes |
 | `make-icons.html` | Icon + panda artwork maker: live previews, reliable downloads, and a panda-design exporter that reads the game's own drawings. Open it over http. | Optional |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned cache (`lantern-tumble-v12`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
+| `sw.js` | Service worker: versioned cache (`lantern-tumble-v13`), `Promise.allSettled` on cache add so missing optional files don't break install. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `playwright-e2e.js` | Playwright end-to-end script (see §12). Needs `playwright` installed. | No (dev) |
 | `persist-test.js` | Playwright persistence script: reloads the page and checks that coins, bamboo and purchases survive, that the `?test=1` page does not wipe the save, and that the mirror works when `localStorage` is blocked. | No (dev) |
+| `sw-update-test.js` | Playwright script for the **"Update ready - tap to refresh"** button: serves a throw-away copy of the game on its own port and checks the whole update flow (see §12). | No (dev) |
 | `playtest.js` | Playwright difficulty playtest harness (see §12). Measures all 100 levels with the engine's own bots. | No (dev) |
 | `mobile-playtest.js` | Playwright phone playtest (see §12): emulated iPhone + 360×640 phone, touch input, shop and custom panda checks. | No (dev) |
 | `download*.png`, `patch.py` | Source artwork and an old patch script from earlier sessions. No effect on the game. Kept on purpose — do not delete. | No (kept) |
@@ -124,9 +125,11 @@ code in the right layer; the layering is the main design decision.
 9. **RENDERER**: canvas 2D. `resizeCanvas`, `layout`, `hexToPixel` /
    `pixelToHex`, `hexPath`, `drawPanda`, `drawLantern`, `drawMat`,
    `drawGate`, `drawRock`, `drawBlanket`, `drawDirArrow`, `drawPlaceBG`,
-   `drawRiver`, `drawMeadow`, `drawHill`, `drawObstacles`, `drawTroupes`,
+   `drawRiverBase`, `drawRiverLights`, `drawMeadow`, `drawHill`,
+   `drawVignette`, `drawFireflies`, `drawObstacles`, `drawTroupes`,
    `drawPreview`, `drawMats`, `drawProgress`, `drawConfirm`, `drawAnim`,
-   `updateHud`, `drawHow`, `render`, `loop`/`startLoop`/`stopLoop`.
+   `updateHud`, `drawHow`, `bakeBackground`, `render`,
+   `loop`/`startLoop`/`stopLoop`.
 10. **ANIMATION QUEUE**: `animate(events, after)` / `playEvent`.
 11. **GAME FLOW**: `requestMove`, `commitMove`, `checkEnd`, `onWin`,
     `doUndo`, `pushUndo`, `useSpareMat`, `useWhistle`, `useHint`,
@@ -336,7 +339,7 @@ SAVE = {
   settings: { music, sound, vibrate, confirm, largeSym, reduced, customPanda },
   streak: 0, lastNightly: "YYYY-M-D",
   seenTips: { [kind]: true },
-  current: { mode, level, moves: [...] },   // in-progress level (auto-save)
+  current: { mode, level, moves: [...] },   // the journey position (auto-save)
   endlessBest: 0
 }
 ```
@@ -356,7 +359,9 @@ SAVE = {
   through into the shop.
 - **The self-tests must never destroy the real save.** Self-tests 8–10
   stash both stores, poke a scratch payload, and put the real save back.
-- `persistProgress()` writes `SAVE.current` after every committed move.
+- `persistProgress()` writes `SAVE.current` after every committed move - but
+  **only in journey mode** (§11): the nightly and the endless must not steal
+  the player's journey position.
 - Runtime state `G`: `level`, `mode`, `state`, `startState`, `solution`,
   `params`, `undoStack`, `history`, `moves`, `helpersUsed`, `spareUsed`,
   `pendingConfirm`, `animBusy`, `animSpeed`, `hovered`, `focusId`, `focusIdx`,
@@ -472,9 +477,10 @@ becomes a grid (`gameTop` full width, side panel left, board right); at
 ≤560 px tall and ≥620 px wide (landscape phone) it becomes a two-column grid
 (board left, side panel right) so the board keeps its height.
 
-**Draw order in `render()`:** `drawPlaceBG` (sky) → `drawRiver` →
-`drawMeadow` (hexes) → `drawHill` (grassy slope the meadow and mats stand
-on) → `drawObstacles` (rocks, gates) → `drawTroupes` → `drawPreview` →
+**Draw order in `render()`:** the scenery is **blitted** from the baked
+background (sky → water → meadow → hillside → vignette), then
+`drawRiverLights` (the lanterns floating in the water) → `drawFireflies` →
+`drawObstacles` (rocks, gates) → `drawTroupes` → `drawPreview` →
 `drawMats` → `drawProgress` → confirm arrow → `drawAnim`.
 
 **Direction cues (the important ones):**
@@ -692,7 +698,9 @@ and the lanterns are really painted (a blank board must not pass), and the
 bamboo economy from §7a — replaying a
 cleared level is free and pays half, restarting an uncleared level asks
 first and costs 25 coins, and a player who cannot pay is refused without
-being charged. Run it with
+being charged — and the nightly regression from §13d: the nightly must not
+overwrite the journey position, its win dialog must offer to continue the
+journey, and continuing must land back on the journey. Run it with
 `npm i playwright && npx playwright install chromium`, then:
 
 ```bash
@@ -969,10 +977,12 @@ These four were live bugs reported from play:
    counter is `G.helpersUsed`.
 5. **`endlessBest` semantics:** `winNext` in endless goes to `G.level + 1`
    regardless of best; the boot formula is a restart heuristic, not a true
-   "continue".
+   "continue". The endless run is not resumable at all - only the journey
+   writes `SAVE.current` (§11), so leaving an endless run and coming back
+   drops you on the journey.
 6. **Service worker versioning:** bump `VERSION` in `sw.js` whenever
    `index.html` changes, or returning players get the stale cache. Current:
-   `lantern-tumble-v12`.
+   `lantern-tumble-v13`.
 7. **No CI.** Verification is manual (`?test=1` + `playwright-e2e.js`).
 8. **The generator is playtest-tuned, but the targets are hand-picked.**
    `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `playtest.js`

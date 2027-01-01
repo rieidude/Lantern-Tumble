@@ -1,5 +1,5 @@
 /* Lantern Tumble service worker: versioned cache, tolerant of missing optional files. */
-const VERSION="lantern-tumble-v12";
+const VERSION="lantern-tumble-v13";
 const CORE=["./","./index.html","./manifest.webmanifest","./icon.svg","./make-icons.html","./README.md","./hero.png","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png","./favicon-32.png"];
 self.addEventListener("install",e=>{
   e.waitUntil(caches.open(VERSION).then(c=>Promise.allSettled(CORE.map(u=>c.add(u).catch(()=>{})))));

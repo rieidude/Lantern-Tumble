@@ -32,7 +32,7 @@ Upload the whole folder to any static host (GitHub Pages, Netlify, Vercel, itch.
 
 ## Self-tests
 
-Open `index.html?test=1` to run the built-in checks (generation, determinism, counts, undo, stuck logic, monotonicity, corrupt-save recovery).
+Open `index.html?test=1` to run the built-in checks (generation, determinism, counts, undo, stuck logic, monotonicity, corrupt-save recovery, the spare mat, and the bamboo reward curve).
 
 ## Controls
 
