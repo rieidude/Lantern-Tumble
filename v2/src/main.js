@@ -1,5 +1,5 @@
-// Lantern Tumble v2 entry point: boots the session, DOM HUD/dialogs,
-// helpers/modes, audio and the Phaser scene.
+// Lantern Tumble v2 entry point: boots the session, DOM screens/HUD/dialogs,
+// helpers/modes, audio, PWA plumbing and the Phaser scene.
 import Phaser from "phaser";
 import {
   PLACES, startWorker, genLevel, dailyNumber, journeyContinueLevel, endlessStart,
@@ -11,6 +11,9 @@ import { GameSession, colourInfo } from "./game/session.js";
 import { GameScene } from "./render/GameScene.js";
 import { paletteIndexForLevel } from "./render/palettes.js";
 import { audio } from "./audio/AudioSys.js";
+import { createScreens } from "./ui/screens.js";
+import { initPwa } from "./platform/pwa.js";
+import { setCustomPandaImage, clearCustomPandaImage } from "./render/textures.js";
 
 const $ = (id) => document.getElementById(id);
 const clampJourneyLevel = (n) => Math.max(1, Math.min(100, Math.round(Number(n) || 1)));
@@ -27,6 +30,7 @@ const startMode = (() => {
   return (m === "nightly" || m === "endless") ? m : "journey";
 })();
 const qLevel = parseInt(params.get("level"), 10);
+const hasDeepLink = params.has("mode") || params.has("level");
 const startLevel = Number.isFinite(qLevel)
   ? clampAnyLevel(qLevel, startMode)
   : (startMode === "nightly" ? dailyNumber()
@@ -47,6 +51,7 @@ const app = (window.__app = {
   worker: false,
   level: startLevel,
   mode: startMode,
+  screen: hasDeepLink ? "gameScreen" : "titleScreen",
   genMs: 0,
   error: null,
 });
@@ -57,7 +62,7 @@ const el = {
   nextDot: $("hudNext"), left: $("hudLeft"), mats: $("hudMats"), moves: $("hudMoves"),
   bamboo: $("bambooGame"), coins: $("coinGame"), stars: $("starsGame"), streak: $("streakBadge"),
   btnPrev: $("btnPrevLevel"), btnNext: $("btnNextLevel"),
-  btnUndo: $("btnUndo"), btnRestart: $("btnRestart"),
+  btnUndo: $("btnUndo"), btnRestart: $("btnRestart"), btnPause: $("btnPause"),
   hSpare: $("hSpare"), hWhistle: $("hWhistle"), hHint: $("hHint"),
   spareCount: $("spareCount"), whistleCount: $("whistleCount"), hintCount: $("hintCount"),
   modeJourney: $("modeJourney"), modeNightly: $("modeNightly"), modeEndless: $("modeEndless"),
@@ -65,10 +70,12 @@ const el = {
   tooltip: $("tooltip"), tooltipTitle: $("tooltipTitle"), tooltipText: $("tooltipText"), tooltipOk: $("tooltipOk"),
   winDlg: $("winDlg"), winEyebrow: $("winEyebrow"), winTitle: $("winTitle"), winText: $("winText"),
   winStars: $("winStars"), winNext: $("winNext"), winReplay: $("winReplay"),
+  winMap: $("winMap"), winQuit: $("winQuit"),
   stuckDlg: $("stuckDlg"), stuckUndo: $("stuckUndo"), stuckSpare: $("stuckSpare"),
   stuckRestart: $("stuckRestart"), stuckClose: $("stuckClose"),
   restartDlg: $("restartDlg"), restartTitle: $("restartTitle"), restartMsg: $("restartMsg"),
   restartYes: $("restartYes"), restartNo: $("restartNo"),
+  pauseDlg: $("pauseDlg"), resetDlg: $("resetDlg"),
   loading: $("loading"),
 };
 
@@ -109,6 +116,8 @@ function hideDialogs() {
   hideModal(el.stuckDlg);
   hideModal(el.restartDlg);
   hideModal(el.tooltip);
+  hideModal(el.pauseDlg);
+  hideModal(el.resetDlg);
 }
 
 function setLoading(on, text) {
@@ -149,6 +158,7 @@ function restartLabel() {
 }
 
 function updateHud() {
+  if (screens) screens.refreshBadges();
   const s = session.state;
   const mode = session.mode || "journey";
   const level = session.level || 1;
@@ -256,6 +266,8 @@ const levelCache = new Map();
 let loadSerial = 0;
 let currentLevel = startLevel;
 let currentMode = startMode;
+let sceneDirty = false;
+let screens = null;
 
 async function getLevel(n) {
   if (levelCache.has(n)) return levelCache.get(n);
@@ -266,6 +278,19 @@ async function getLevel(n) {
 function pregen(n, mode) {
   if (mode !== "journey" || n < 1 || n > 100 || levelCache.has(n)) return;
   getLevel(n).catch(() => {});
+}
+
+function sceneAppearanceChanged() {
+  const scene = window.__scene;
+  if (!scene || typeof scene.refreshAppearance !== "function") return false;
+  if (!scene.ready || !session.state || session.animBusy) return false;
+  scene.refreshAppearance();
+  sceneDirty = false;
+  return true;
+}
+function markSceneDirty() {
+  sceneDirty = true;
+  if (app.screen === "gameScreen") sceneAppearanceChanged();
 }
 
 async function loadLevel(n, opts = {}) {
@@ -293,6 +318,7 @@ async function loadLevel(n, opts = {}) {
   app.level = n;
   app.mode = mode;
   session.load(gen, n, { mode, fresh });
+  sceneDirty = false;
   hideDialogs();
   try { history.replaceState(null, "", modeUrl(mode, n)); } catch (e) {}
   setLoading(false);
@@ -301,6 +327,49 @@ async function loadLevel(n, opts = {}) {
   if (app.sceneReady) app.ready = true;
   checkTooltips();
   pregen(n + 1, mode);
+}
+
+async function startGame(level, mode = "journey") {
+  hideDialogs();
+  if (screens) screens.showScreen("gameScreen");
+  await loadLevel(level, { mode });
+}
+
+/* ---------------- custom panda artwork ---------------- */
+function loadCustomPanda() {
+  clearCustomPandaImage();
+  if (!save.settings || !save.settings.customPanda) {
+    sceneDirty = true;
+    if (screens) screens.refreshShopIfOpen();
+    if (app.screen === "gameScreen") sceneAppearanceChanged();
+    return;
+  }
+  let im = null;
+  try { im = new Image(); } catch (e) { return; }
+  im.onload = () => {
+    setCustomPandaImage(im);
+    sceneDirty = true;
+    toast("Custom panda loaded");
+    if (screens) screens.refreshShopIfOpen();
+    if (app.screen === "gameScreen") sceneAppearanceChanged();
+  };
+  im.onerror = () => {
+    clearCustomPandaImage();
+    sceneDirty = true;
+    toast("No panda.png found next to index.html");
+    if (screens) screens.refreshShopIfOpen();
+  };
+  im.src = "./panda.png";
+}
+
+function onSettingChange(key, checked) {
+  if (key === "music" || key === "sound") {
+    audio.applySettings();
+  } else if (key === "largeSym" || key === "reduced") {
+    markSceneDirty();
+  } else if (key === "customPanda") {
+    loadCustomPanda();
+  }
 }
 
 /* ---------------- helpers / modes ---------------- */
@@ -507,6 +576,9 @@ onBtn(el.btnRestart, () => {
   if (session.animBusy || session.loading) return;
   requestRestart("bar");
 });
+onBtn(el.btnPause, () => {
+  if (screens) screens.showPause();
+});
 onBtn(el.hSpare, () => useSpareMat());
 onBtn(el.hWhistle, () => useWhistle());
 onBtn(el.hHint, () => useHint());
@@ -525,6 +597,14 @@ onBtn(el.winReplay, () => {
   hideDialogs();
   requestRestart("win");
 });
+onBtn(el.winMap, () => {
+  hideDialogs();
+  if (screens) screens.showMap();
+});
+onBtn(el.winQuit, () => {
+  hideDialogs();
+  if (screens) screens.showTitle();
+});
 onBtn(el.stuckUndo, () => {
   hideDialogs();
   session.undo();
@@ -542,17 +622,45 @@ onBtn(el.restartYes, () => doRestart());
 onBtn(el.restartNo, () => {
   hideRestart();
   if (restartFrom === "stuck") showStuck();
+  else if (restartFrom === "pause" && screens) screens.showPause();
 });
 
+function anyModalOpen() {
+  for (const id of ["winDlg", "stuckDlg", "restartDlg", "tooltip", "pauseDlg", "resetDlg"]) {
+    const node = $(id);
+    if (node && !node.hidden) return true;
+  }
+  return false;
+}
+
 window.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  if (el.restartDlg && !el.restartDlg.hidden) {
+  const key = e.key;
+  if (key === "Escape") {
+    if (el.restartDlg && !el.restartDlg.hidden) {
+      e.preventDefault();
+      hideRestart();
+      if (restartFrom === "stuck") showStuck();
+      else if (restartFrom === "pause" && screens) screens.showPause();
+    } else if (el.tooltip && !el.tooltip.hidden) {
+      e.preventDefault();
+      hideTooltip();
+    } else if (el.pauseDlg && !el.pauseDlg.hidden) {
+      e.preventDefault();
+      if (screens) screens.hidePause();
+    } else if (el.resetDlg && !el.resetDlg.hidden) {
+      e.preventDefault();
+      if (screens) screens.hideReset();
+    }
+    return;
+  }
+  if ((key === "p" || key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (app.screen !== "gameScreen") return;
+    const ae = document.activeElement;
+    const tag = ae && ae.tagName ? ae.tagName : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (!session.state || anyModalOpen()) return;
     e.preventDefault();
-    hideRestart();
-    if (restartFrom === "stuck") showStuck();
-  } else if (el.tooltip && !el.tooltip.hidden) {
-    e.preventDefault();
-    hideTooltip();
+    if (screens) screens.showPause();
   }
 });
 
@@ -561,10 +669,66 @@ ctx.requestHint = () => useHint();
 app.requestRestart = requestRestart;
 app.useHint = useHint;
 
+/* ---------------- screens + PWA ---------------- */
+screens = createScreens({
+  save,
+  persist: () => store.save(save),
+  app,
+  toast,
+  getScene: () => window.__scene || null,
+  onPlay: (level, mode) => startGame(level, mode),
+  onRestart: (from) => requestRestart(from),
+  restartLabel: () => restartLabel(),
+  pauseInfo: () => "Level " + (session.level || 1) + " · " + (session.moves || 0) + " moves",
+  onSettingChange,
+  onSaveChanged: () => { markSceneDirty(); updateHud(); },
+  onReset: () => {
+    try { store.clear(); } catch (e) {}
+    try { location.reload(); } catch (e) {}
+  },
+  onScreenChange: (id) => {
+    if (id === "titleScreen") document.title = "Lantern Tumble";
+    if (id !== "gameScreen" && location.search) {
+      try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+    }
+    if (id === "gameScreen") {
+      updateHud();
+      if (sceneDirty) sceneAppearanceChanged();
+    }
+  },
+});
+
+app.showScreen = (id) => screens.showScreen(id);
+app.showTitle = () => screens.showTitle();
+app.showMap = () => screens.showMap();
+app.showShop = () => screens.showShop();
+app.showSettings = () => screens.showSettings();
+app.showHow = () => screens.showHow();
+app.showPause = () => screens.showPause();
+app.hidePause = () => screens.hidePause();
+app.startGame = (level, mode) => startGame(level, mode || "journey");
+app.screens = screens;
+
+const pwa = initPwa();
+app.pwa = pwa;
+onBtn($("btnInstall"), () => pwa.installApp());
+onBtn($("btnUpdate"), () => pwa.updateApp());
+
 /* ---------------- boot ---------------- */
 app.worker = startWorker();
+if (save.settings && save.settings.customPanda) loadCustomPanda();
 updateHud();
-loadLevel(startLevel, { mode: startMode });
+if (hasDeepLink) {
+  screens.showScreen("gameScreen");
+  loadLevel(startLevel, { mode: startMode });
+} else {
+  screens.showTitle();
+}
+
+app.onSceneCreated = () => {
+  if (screens) screens.onSceneReady();
+  if (sceneDirty) sceneAppearanceChanged();
+};
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

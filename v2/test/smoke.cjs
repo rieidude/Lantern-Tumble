@@ -6,7 +6,7 @@
 const { chromium } = require("playwright");
 
 (async () => {
-  const url = process.env.V2_URL || "http://localhost:8123/v2/";
+  const url = process.env.V2_URL || "http://localhost:8123/v2/?level=1";
   const shotPath = process.env.V2_SHOT || "/tmp/v2-phase1-smoke.png";
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 1 });

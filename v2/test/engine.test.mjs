@@ -251,10 +251,11 @@ test("14. Stars, levelDone and restart charge", () => {
   assert.equal(levelDone(save, "endless", 30, now), true);
   assert.equal(levelDone(save, "endless", 31, now), false);
 
-  assert.equal(restartCharge(save, { mode: "journey", level: 5, moves: 3 }), 0);
-  assert.equal(restartCharge(save, { mode: "journey", level: 6, moves: 3 }), 25);
-  assert.equal(restartCharge(save, { mode: "journey", level: 6, moves: 0 }), 0);
-  assert.equal(restartCharge(save, { mode: "nightly", level: 1, moves: 2 }), 0);
+  assert.equal(restartCharge(save, { mode: "journey", level: 5, moves: 3 }, now), 0);
+  assert.equal(restartCharge(save, { mode: "journey", level: 6, moves: 3 }, now), 25);
+  assert.equal(restartCharge(save, { mode: "journey", level: 6, moves: 0 }, now), 0);
+  assert.equal(restartCharge(save, { mode: "nightly", level: 1, moves: 2 }, now), 0);
+  assert.equal(restartCharge(save, { mode: "nightly", level: 1, moves: 2 }, new Date(2027, 0, 1)), 25);
 });
 
 test("15. genLevel falls back to main-thread generation without a Worker", async () => {

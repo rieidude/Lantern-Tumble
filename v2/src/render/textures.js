@@ -376,7 +376,65 @@ function drawPanda(g, variant, colour) {
   drawPandaAccessory(g, variant, colour, P, k);
 }
 
-export function ensurePandaTexture(scene, variant = "classic", colourId = "red") {
+/* ---------- custom panda artwork (panda.png, Settings toggle) ---------- */
+let customPandaImg = null;
+let customPandaActive = false;
+let customPandaVersion = 0;
+
+export function setCustomPandaImage(img) {
+  customPandaImg = img || null;
+  customPandaActive = !!img;
+  customPandaVersion++;
+}
+export function clearCustomPandaImage() {
+  customPandaImg = null;
+  customPandaActive = false;
+  customPandaVersion++;
+}
+export function hasCustomPandaImage() {
+  return !!(customPandaActive && customPandaImg);
+}
+
+function bakeCustomPandaTexture(scene, colourId) {
+  const col = COLOURS.find(c => c.id === colourId) || COLOURS[0];
+  const key = "panda_custom_" + customPandaVersion + "_" + colourId;
+  if (scene.textures.exists(key)) return key;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(PANDA_TEX.w * TEX_SCALE);
+    canvas.height = Math.round(PANDA_TEX.h * TEX_SCALE);
+    const c = canvas.getContext("2d");
+    if (!c) return null;
+    c.scale(TEX_SCALE, TEX_SCALE);
+    const { ax, ay, s: k } = PANDA_TEX;
+    /* Same placement as the legacy drawPanda custom branch: a 30x30 local
+       image centred at (0, 1.5) with the team-colour scarf painted on top. */
+    c.drawImage(customPandaImg, ax - 15 * k, ay - 13.5 * k, 30 * k, 30 * k);
+    const X = x => ax + x * k, Y = y => ay + y * k;
+    c.beginPath();
+    c.moveTo(X(-6.5), Y(-1.5));
+    c.quadraticCurveTo(X(0), Y(1.6), X(6.5), Y(-1.5));
+    c.lineTo(X(6.5), Y(1.4));
+    c.quadraticCurveTo(X(0), Y(4.4), X(-6.5), Y(1.4));
+    c.closePath();
+    c.fillStyle = col.hex;
+    c.fill();
+    c.strokeStyle = "#3A2A20";
+    c.lineWidth = 1.2 * k;
+    c.stroke();
+    const tex = scene.textures.addCanvas(key, canvas);
+    if (!tex) return null;
+    return key;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function ensurePandaTexture(scene, variant = "classic", colourId = "red", procedural = false) {
+  if (!procedural && hasCustomPandaImage()) {
+    const key = bakeCustomPandaTexture(scene, colourId);
+    if (key) return key;
+  }
   const col = COLOURS.find(c => c.id === colourId) || COLOURS[0];
   const key = "panda_" + variant + "_" + colourId;
   return bakeTexture(scene, key, PANDA_TEX.w, PANDA_TEX.h, (g) => {

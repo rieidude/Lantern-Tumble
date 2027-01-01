@@ -124,6 +124,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
     window.__scene = this;
+    if (window.__app && typeof window.__app.onSceneCreated === "function") window.__app.onSceneCreated();
   }
 
   buildLayers() {
@@ -224,6 +225,14 @@ export class GameScene extends Phaser.Scene {
       this.resizeRaf = 0;
       this.applyViewport();
     });
+  }
+
+  /* Rebuild the board after shop/settings changes (shape, pattern, panda,
+     large symbols, reduced motion, custom artwork). */
+  refreshAppearance() {
+    if (!this.session || !this.session.state) return;
+    this.clearPress();
+    this.applyViewport(true);
   }
 
   applyViewport(force = false) {
@@ -1138,11 +1147,13 @@ export class GameScene extends Phaser.Scene {
   onKeyDown(e) {
     const s = this.session;
     if (!s || !s.state) return;
+    const gameScreen = document.getElementById("gameScreen");
+    if (!gameScreen || !gameScreen.classList.contains("active")) return;
     const ae = document.activeElement;
     const tag = ae && ae.tagName ? ae.tagName : "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (tag === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
-    for (const mid of ["winDlg", "stuckDlg", "restartDlg", "tooltip"]) {
+    for (const mid of ["winDlg", "stuckDlg", "restartDlg", "tooltip", "pauseDlg", "resetDlg"]) {
       const dlg = document.getElementById(mid);
       if (dlg && !dlg.hidden) return;
     }

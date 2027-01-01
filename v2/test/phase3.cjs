@@ -981,8 +981,19 @@ async function scenarioH(browser) {
       (await page.evaluate(() => document.getElementById("hudMoves").textContent)) === "2",
     JSON.stringify(saved2.current));
 
-  // reload with no query: the journey resumes from save.current and replays moves
+  // reload with no query: the title screen opens; Play resumes the journey from save.current
   await page.goto(BASE, { waitUntil: "load" });
+  await page.waitForFunction(() => {
+    const app = window.__app;
+    return app && app.screens && app.screen === "titleScreen" &&
+      document.getElementById("titleScreen").classList.contains("active");
+  }, null, { timeout: 60000 });
+  const titleBoot = await page.evaluate(() => ({
+    active: document.getElementById("titleScreen").classList.contains("active"),
+    gameActive: document.getElementById("gameScreen").classList.contains("active"),
+    url: location.search, ready: window.__app.ready,
+  }));
+  await page.evaluate(() => document.getElementById("btnPlay").click());
   await page.waitForFunction(() => {
     const s = window.__session, app = window.__app;
     return app && app.ready && app.loaded && s && !s.loading && s.state && s.moves === 2 &&
@@ -999,13 +1010,14 @@ async function scenarioH(browser) {
       current: s.save.current,
     };
   });
-  check("H: reloading with no query resumes the journey level and replays saved moves",
-    resumed.level === 1 && resumed.mode === "journey" && resumed.moves === 2 &&
+  check("H: reloading with no query opens the title, and Play resumes the journey level with its saved moves",
+    titleBoot.active === true && titleBoot.gameActive === false && titleBoot.url === "" && titleBoot.ready === false &&
+      resumed.level === 1 && resumed.mode === "journey" && resumed.moves === 2 &&
       resumed.history.join(",") === sol.slice(0, 2).join(",") && resumed.undo === 2 &&
       resumed.url === "?level=1" && resumed.hudMoves === "2" && resumed.undoDisabled === false &&
       resumed.current.moves.join(",") === sol.slice(0, 2).join(",") &&
       (await snapshot(page)) === snap2,
-    JSON.stringify(resumed));
+    JSON.stringify({ titleBoot, resumed }));
 
   // rebuilt undo stack works after resume
   await page.click("#btnUndo");
@@ -1042,6 +1054,11 @@ async function scenarioH(browser) {
 
   await page.goto(BASE, { waitUntil: "load" });
   await page.waitForFunction(() => {
+    const app = window.__app;
+    return app && app.screens && app.screen === "titleScreen";
+  }, null, { timeout: 60000 });
+  await page.evaluate(() => document.getElementById("btnPlay").click());
+  await page.waitForFunction(() => {
     const s = window.__session, app = window.__app;
     return app && app.ready && app.loaded && s && !s.loading && s.state && s.moves === 0 &&
       window.__scene && window.__scene.ready && window.__scene.views.troupes.size === s.state.troupes.length;
@@ -1051,7 +1068,7 @@ async function scenarioH(browser) {
     level: window.__session.level, moves: window.__session.moves, undo: window.__session.undoStack.length,
     state: JSON.stringify(window.__session.state),
   }));
-  check("H: reloading after a fresh restart starts the level clean",
+  check("H: reloading after a fresh restart (title -> Play) starts the level clean",
     reloaded.level === 1 && reloaded.moves === 0 && reloaded.undo === 0 && reloaded.state === start,
     JSON.stringify({ level: reloaded.level, moves: reloaded.moves, undo: reloaded.undo }));
   check("H: zero page/console errors", errors.length === 0, errors.join(" | "));
