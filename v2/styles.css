@@ -294,3 +294,101 @@ html, body {
   .dock-hint { padding: 4px 10px; font-size: 11px; }
   #toast { bottom: calc(52px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------------- Phase 3: helpers, modes, meta, a11y ---------------- */
+.sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+#dock {
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+#dockBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px 12px;
+  pointer-events: none;
+}
+#helpers, #modeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.helper-btn, .mode-btn {
+  appearance: none;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.helper-btn { font-size: 12px; padding: 6px 10px; }
+.mode-btn { font-size: 11.5px; padding: 5px 10px; opacity: 0.78; }
+.helper-btn:hover:not(:disabled), .mode-btn:hover:not(:disabled) {
+  background: rgba(22, 34, 60, 0.86);
+  border-color: rgba(255, 220, 154, 0.5);
+}
+.helper-btn:active:not(:disabled), .mode-btn:active:not(:disabled) { transform: scale(0.96); }
+.helper-btn:disabled { opacity: 0.35; cursor: default; }
+.mode-btn[aria-pressed="true"] {
+  opacity: 1;
+  color: #2a1a08;
+  background: linear-gradient(180deg, #ffe09a, #f4b94f);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 16px rgba(244, 185, 79, 0.22);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 207, 110, 0.35);
+  background: rgba(255, 207, 110, 0.16);
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mode-btn[aria-pressed="true"] .badge,
+.mode-btn[aria-pressed="true"] .streak-badge { color: #2a1a08; }
+.streak-badge { font-size: 10px; font-weight: 700; opacity: 0.9; }
+.streak-badge:empty { display: none; }
+.chip-meta b { color: #ffe7b4; }
+
+@media (max-width: 720px) {
+  #dock { gap: 5px; padding-top: 10px; }
+  #dockBar { gap: 5px 8px; }
+  .helper-btn { font-size: 11px; padding: 5px 8px; }
+  .mode-btn { font-size: 10.5px; padding: 4px 8px; }
+  .badge { min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+  .chip-meta b { font-size: 11.5px; }
+}
+
+@media (max-height: 480px) {
+  #dockBar { gap: 4px 8px; }
+  .helper-btn, .mode-btn { padding: 4px 8px; font-size: 10.5px; }
+  .badge { min-width: 15px; height: 15px; }
+}

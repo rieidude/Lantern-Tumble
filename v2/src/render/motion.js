@@ -8,6 +8,7 @@ import { colourInfo } from "../game/session.js";
 import { occSet, pathCells, keyCell } from "../engine/index.js";
 import { hexToPixel, matSlotCenter } from "./layout.js";
 import { ensureLanternTexture, FX_TEX, LANTERN_TEX, TEX_SCALE } from "./textures.js";
+import { audio, vibrate } from "../audio/AudioSys.js";
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -25,6 +26,7 @@ export class MotionDirector {
     this.counts = {
       moves: 0, hops: 0, lands: 0, pops: 0, departures: 0, reveals: 0, gates: 0,
       bumps: 0, pipPops: 0, winCascades: 0, winBursts: 0, winRings: 0, winStars: 0,
+      whistles: 0, spareMats: 0, hints: 0,
     };
   }
 
@@ -269,6 +271,34 @@ export class MotionDirector {
     if (em) em.explode(n, x, y);
   }
 
+  /* ======================= audio cues ======================= */
+  /* Same event → sound mapping as the legacy playEvent(), centralised so
+     reduced motion still gets the full soundscape. */
+  eventSound(ev) {
+    if (!ev) return;
+    const save = this.scene.save;
+    switch (ev.type) {
+      case "roll": audio.whoosh(); vibrate(save, 15); break;
+      case "bump": audio.boop(); vibrate(save, 20); break;
+      case "whistle":
+        audio.tone(900, 0.1, "sine", 0.16);
+        audio.tone(1250, 0.22, "sine", 0.12);
+        break;
+      case "land": audio.tone(300, 0.1, "triangle", 0.15); break;
+      case "collect":
+        audio.chime(ev.index != null ? ev.index : (ev.carried || 1));
+        vibrate(save, 10);
+        break;
+      case "depart": audio.cheer(); break;
+      case "reveal": audio.tone(660, 0.15, "sine", 0.15); break;
+      case "gateOpen": audio.tone(440, 0.2, "triangle", 0.15); break;
+      case "sleepy": audio.tone(240, 0.18, "sine", 0.1); break;
+      case "noMat": audio.boop(); break;
+      case "win": audio.win(); vibrate(save, [60, 40, 60]); break;
+      case "stuck": audio.tone(220, 0.3, "sine", 0.15); break;
+    }
+  }
+
   /* ======================= move choreography ======================= */
 
   playMove(payload, finish) {
@@ -297,9 +327,11 @@ export class MotionDirector {
     const schedule = (ms, fn) => this.schedule(ms, fn);
 
     if (!view || !matView || !rollEv) {
+      for (const ev of evs) this.eventSound(ev);
       schedule(reduced ? 40 : 80, finishOnce);
       return;
     }
+    if (rollEv) this.eventSound(rollEv);
 
     const dirAng = scene.troupeAngle(view.t.head, rollEv.dir != null ? rollEv.dir : view.dir);
     const [hx, hy] = view.cellPx[0];
@@ -351,12 +383,14 @@ export class MotionDirector {
         }
       }
       this.counts.lands++;
+      this.eventSound({ type: "land" });
       schedule(reduced ? 30 : dAct(80), () => playActions(0));
     };
 
     const playActions = (i) => {
       if (i >= actions.length) { schedule(reduced ? 36 : dAct(100), finishOnce); return; }
       const a = actions[i];
+      this.eventSound(a);
       if (a.type === "collect") this.collectAction(a, scene.views.mats[a.mat], () => playActions(i + 1), { reduced, speed, dAct });
       else if (a.type === "depart") this.departAction(a, scene.views.mats[a.mat], () => playActions(i + 1), { reduced, speed, dAct });
       else if (a.type === "gateOpen") {
@@ -811,6 +845,9 @@ export class MotionDirector {
   reject(p) {
     this.counts.bumps++;
     const scene = this.scene, s = scene.session, L = scene.layout;
+    if (p.reason === "blocked") this.eventSound({ type: "bump" });
+    else if (p.reason === "sleepy") this.eventSound({ type: "sleepy" });
+    else if (p.reason === "noMat") this.eventSound({ type: "noMat" });
     if (scene.reducedMotion() || !L) return;
     const view = scene.views.troupes.get(p.troupeId);
     if (p.reason === "blocked") {
@@ -876,11 +913,68 @@ export class MotionDirector {
     }
   }
 
+  /* ======================= helpers ======================= */
+
+  /* Whistle: radial wave from the river and every sleeper wakes together.
+     sleepers are the views captured before the state swap, so blankets are
+     still visible here. */
+  playWhistle(payload, finish) {
+    const scene = this.scene, L = scene.layout;
+    const reduced = scene.reducedMotion();
+    this.counts.whistles++;
+    this.eventSound({ type: "whistle" });
+    if (!L || !scene.views) { finish(); return; }
+    const sleepers = [];
+    for (const v of scene.views.troupes.values()) {
+      if (v && v.sleepy) sleepers.push(v);
+    }
+    if (reduced) {
+      for (const v of sleepers) this.revealTroupe(v);
+      this.schedule(60, finish);
+      return;
+    }
+    const cx = scene.W / 2, cy = L.river.y + L.river.h / 2;
+    const span = Math.max(scene.W, scene.H);
+    this.fxRing(cx, cy, span * 0.9, 0xffe9a8, { duration: 520, alpha: 0.55, to: 1.5 });
+    this.fxRing(cx, cy, span * 0.5, 0xfff6dc, { duration: 420, delay: 60, alpha: 0.65, to: 1.35 });
+    sleepers.forEach((v, i) => {
+      this.schedule(70 + i * 85, () => this.revealTroupe(v));
+    });
+    const total = sleepers.length ? 120 + (sleepers.length - 1) * 85 + 210 : 200;
+    this.schedule(total, finish);
+  }
+
+  /* Spare mat: celebratory ring/stars on the newly opened fifth mat. */
+  playSpareMat(view) {
+    this.counts.spareMats++;
+    const scene = this.scene, L = scene.layout;
+    if (!view || !view.cont || scene.reducedMotion() || !L) return;
+    const cx = view.cont.x, cy = view.cont.y;
+    this.fxRing(cx, cy, L.matW * 1.1, 0xffe08a, { duration: 380 });
+    this.fxRing(cx, cy, L.matW * 1.35, 0xfff6dc, { duration: 460, delay: 60, alpha: 0.7 });
+    this.starsAt(cx, cy, 8);
+    this.dustAt(cx, cy + L.matH * 0.4, 4);
+    this.floatText(cx, cy - L.matH * 0.9, "+1", {
+      size: Math.max(11, L.R * 0.45), color: "#F7CE3E", rise: 24,
+    });
+  }
+
+  hintFlash(payload) {
+    this.counts.hints++;
+    const scene = this.scene, L = scene.layout;
+    if (!payload || payload.troupeId == null || scene.reducedMotion() || !L) return;
+    const view = scene.views.troupes.get(payload.troupeId);
+    if (!view) return;
+    const [hx, hy] = view.cellPx[0];
+    this.fxRing(hx, hy, L.R * 2.3, 0xffe08a, { duration: 420, alpha: 0.85 });
+  }
+
   /* ======================= win cascade ======================= */
 
   win() {
     const scene = this.scene, L = scene.layout;
     this.counts.winCascades++;
+    this.eventSound({ type: "win" });
     this.cancelTimers();
     if (scene.reducedMotion() || !L || !scene.views) { this.lastCascade = null; return; }
     this.winCascadeActive = true;

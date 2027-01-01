@@ -51,11 +51,33 @@ export function levelDone(save, mode, level, now = new Date()) {
 
 /* Restarting costs coins only for a level not cleared yet, and only after a
    move has been made. run = { mode, level, moves }. */
-export function restartCharge(save, run) {
-  if (levelDone(save, run.mode, run.level)) return 0;
+export function restartCharge(save, run, now = new Date()) {
+  if (levelDone(save, run.mode, run.level, now)) return 0;
   return run.moves > 0 ? RESTART_COST : 0;
 }
 
 export function starsFor(helpersUsed) {
   return helpersUsed === 0 ? 3 : (helpersUsed <= 2 ? 2 : 1);
+}
+
+/* Tonight's nightly level number, derived from the local calendar date. */
+export function dailyNumber(d = new Date()) {
+  return ((d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate() * 7) % 100) + 1;
+}
+
+/* Where the journey continues: the level the player was last on, or the
+   next one they have unlocked. The journey is the only mode that owns
+   SAVE.current, so nightly/endless runs can never steal this position. */
+export function journeyContinueLevel(save) {
+  const cur = save && save.current;
+  const lv = cur && cur.mode === "journey" && cur.level
+    ? cur.level
+    : Math.max(1, (save && save.unlocked) || 1);
+  return Math.max(1, Math.min(100, lv));
+}
+
+/* The endless run restarts near the player's best endless level, cycling
+   through the 80 levels from 21 to 100. */
+export function endlessStart(save) {
+  return Math.min(100, 21 + (((save && save.endlessBest) || 0) % 80));
 }

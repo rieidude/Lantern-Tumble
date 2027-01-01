@@ -1,30 +1,42 @@
-// Lantern Tumble v2 entry point: boots the session, DOM HUD and Phaser scene.
+// Lantern Tumble v2 entry point: boots the session, DOM HUD/dialogs,
+// helpers/modes, audio and the Phaser scene.
 import Phaser from "phaser";
-import { COLOURS, PLACES, startWorker, genLevel } from "./engine/index.js";
+import {
+  PLACES, startWorker, genLevel, dailyNumber, journeyContinueLevel, endlessStart,
+  levelDone, restartCharge, starsFor, bambooReward, todayKey,
+} from "./engine/index.js";
 import { createSaveStore } from "./state/save.js";
 import { ctx } from "./game/context.js";
 import { GameSession, colourInfo } from "./game/session.js";
 import { GameScene } from "./render/GameScene.js";
 import { paletteIndexForLevel } from "./render/palettes.js";
+import { audio } from "./audio/AudioSys.js";
 
 const $ = (id) => document.getElementById(id);
-const clampLevel = (n) => Math.max(1, Math.min(100, Math.round(Number(n) || 1)));
+const clampJourneyLevel = (n) => Math.max(1, Math.min(100, Math.round(Number(n) || 1)));
+const clampAnyLevel = (n, mode) => mode === "journey" ? clampJourneyLevel(n) : Math.max(1, Math.round(Number(n) || 1));
 
 const params = new URLSearchParams(location.search);
 const store = createSaveStore();
 const save = store.load();
-
-const startLevel = (() => {
-  const q = parseInt(params.get("level"), 10);
-  if (Number.isFinite(q)) return clampLevel(q);
-  if (save.current && save.current.mode === "journey" && save.current.level) return clampLevel(save.current.level);
-  return 1;
-})();
-
-const session = new GameSession({ save });
-ctx.session = session;
+audio.attach(save);
 ctx.save = save;
+
+const startMode = (() => {
+  const m = (params.get("mode") || "").toLowerCase();
+  return (m === "nightly" || m === "endless") ? m : "journey";
+})();
+const qLevel = parseInt(params.get("level"), 10);
+const startLevel = Number.isFinite(qLevel)
+  ? clampAnyLevel(qLevel, startMode)
+  : (startMode === "nightly" ? dailyNumber()
+    : startMode === "endless" ? endlessStart(save)
+      : journeyContinueLevel(save));
+
+const session = new GameSession({ save, persist: () => store.save(save) });
+ctx.session = session;
 window.__session = session;
+window.__audio = audio;
 
 const app = (window.__app = {
   phaser: Phaser.VERSION,
@@ -34,6 +46,7 @@ const app = (window.__app = {
   renderer: null,
   worker: false,
   level: startLevel,
+  mode: startMode,
   genMs: 0,
   error: null,
 });
@@ -42,15 +55,32 @@ const app = (window.__app = {
 const el = {
   level: $("levelLabel"), place: $("placeLabel"),
   nextDot: $("hudNext"), left: $("hudLeft"), mats: $("hudMats"), moves: $("hudMoves"),
+  bamboo: $("bambooGame"), coins: $("coinGame"), stars: $("starsGame"), streak: $("streakBadge"),
   btnPrev: $("btnPrevLevel"), btnNext: $("btnNextLevel"),
   btnUndo: $("btnUndo"), btnRestart: $("btnRestart"),
-  dockHint: $("dockHint"), toast: $("toast"),
-  winDlg: $("winDlg"), winText: $("winText"), winStars: $("winStars"), winNext: $("winNext"), winReplay: $("winReplay"),
-  stuckDlg: $("stuckDlg"), stuckUndo: $("stuckUndo"), stuckRestart: $("stuckRestart"),
+  hSpare: $("hSpare"), hWhistle: $("hWhistle"), hHint: $("hHint"),
+  spareCount: $("spareCount"), whistleCount: $("whistleCount"), hintCount: $("hintCount"),
+  modeJourney: $("modeJourney"), modeNightly: $("modeNightly"), modeEndless: $("modeEndless"),
+  dockHint: $("dockHint"), toast: $("toast"), ariaLive: $("ariaLive"),
+  tooltip: $("tooltip"), tooltipTitle: $("tooltipTitle"), tooltipText: $("tooltipText"), tooltipOk: $("tooltipOk"),
+  winDlg: $("winDlg"), winEyebrow: $("winEyebrow"), winTitle: $("winTitle"), winText: $("winText"),
+  winStars: $("winStars"), winNext: $("winNext"), winReplay: $("winReplay"),
+  stuckDlg: $("stuckDlg"), stuckUndo: $("stuckUndo"), stuckSpare: $("stuckSpare"),
+  stuckRestart: $("stuckRestart"), stuckClose: $("stuckClose"),
+  restartDlg: $("restartDlg"), restartTitle: $("restartTitle"), restartMsg: $("restartMsg"),
+  restartYes: $("restartYes"), restartNo: $("restartNo"),
   loading: $("loading"),
 };
 
 const DEFAULT_HINT = "Tap a panda to send its troupe to a free mat — match the lantern colours down the river.";
+const TIPS = {
+  trio: { title: "Trios", text: "Three pandas roll as one troupe. A trio mat holds 6 lanterns - more than any other." },
+  rocks: { title: "Rocks", text: "Rocks never move. A troupe that rolls into one just bumps and rolls back - pick another troupe." },
+  sleepy: { title: "Sleepyheads", text: "This troupe is tucked in under a blanket. It wakes on its own when a neighbour leaves, or right now if you use the whistle." },
+  gates: { title: "Bamboo gates", text: "A gate blocks the meadow until the number of troupes shown on it have rolled off for good." },
+  misty: { title: "Fogged lanterns", text: "Only the first five lanterns of a river show their colour. The rest stay grey until the line moves on." },
+  twin: { title: "Two rivers", text: "Tonight the river is split in two. Each half has its own NEXT lantern - check both before you send a troupe." },
+};
 
 let toastTimer = 0;
 function toast(text) {
@@ -60,10 +90,25 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2400);
 }
+function announce(text) {
+  if (el.ariaLive) el.ariaLive.textContent = text;
+}
 
+function showModal(node) {
+  if (!node) return;
+  node.hidden = false;
+  node.classList.add("show");
+}
+function hideModal(node) {
+  if (!node) return;
+  node.hidden = true;
+  node.classList.remove("show");
+}
 function hideDialogs() {
-  if (el.winDlg) el.winDlg.hidden = true;
-  if (el.stuckDlg) el.stuckDlg.hidden = true;
+  hideModal(el.winDlg);
+  hideModal(el.stuckDlg);
+  hideModal(el.restartDlg);
+  hideModal(el.tooltip);
 }
 
 function setLoading(on, text) {
@@ -73,14 +118,65 @@ function setLoading(on, text) {
   el.loading.hidden = !on;
 }
 
+function unlockAudio() {
+  audio.init();
+  audio.resume();
+}
+function onBtn(node, fn) {
+  if (!node) return;
+  node.addEventListener("click", (e) => {
+    unlockAudio();
+    fn(e);
+  });
+}
+window.addEventListener("pointerdown", unlockAudio, { passive: true });
+window.addEventListener("touchstart", unlockAudio, { passive: true });
+window.addEventListener("keydown", unlockAudio);
+
+/* ---------------- modes / labels ---------------- */
+function modeLabel(mode, level) {
+  if (mode === "nightly") return "Nightly Lantern";
+  if (mode === "endless") return "Endless " + level;
+  return "Level " + level;
+}
+function modeUrl(mode, level) {
+  if (mode === "nightly" || mode === "endless") return "?mode=" + mode + "&level=" + level;
+  return "?level=" + level;
+}
+function restartLabel() {
+  const cost = session.restartCost ? session.restartCost() : 0;
+  return cost ? "Restart (" + cost + " coins)" : "Restart";
+}
+
 function updateHud() {
   const s = session.state;
-  if (el.level) el.level.textContent = "Level " + session.level;
-  const place = PLACES[paletteIndexForLevel(session.level)] || "";
+  const mode = session.mode || "journey";
+  const level = session.level || 1;
+  if (el.level) el.level.textContent = modeLabel(mode, level);
+  const place = PLACES[paletteIndexForLevel(level)] || "";
   if (el.place) el.place.textContent = place;
-  document.title = "Lantern Tumble · Level " + session.level;
-  if (el.btnPrev) el.btnPrev.disabled = session.loading || session.animBusy || session.level <= 1;
-  if (el.btnNext) el.btnNext.disabled = session.loading || session.animBusy || session.level >= 100;
+  document.title = "Lantern Tumble · " + modeLabel(mode, level);
+
+  for (const [m, btn] of [["journey", el.modeJourney], ["nightly", el.modeNightly], ["endless", el.modeEndless]]) {
+    if (btn) btn.setAttribute("aria-pressed", String(mode === m));
+  }
+  const helpers = save.helpers || {};
+  if (el.spareCount) el.spareCount.textContent = String(helpers.spare != null ? helpers.spare : 0);
+  if (el.whistleCount) el.whistleCount.textContent = String(helpers.whistle != null ? helpers.whistle : 0);
+  if (el.hintCount) el.hintCount.textContent = String(helpers.hint != null ? helpers.hint : 0);
+  if (el.bamboo) el.bamboo.textContent = String(save.bamboo || 0);
+  if (el.coins) el.coins.textContent = String(save.coins || 0);
+  if (el.stars) el.stars.textContent = String(Object.values(save.stars || {}).reduce((a, b) => a + (Number(b) || 0), 0));
+  if (el.streak) el.streak.textContent = save.streak > 0 ? "🔥 " + save.streak : "";
+
+  const journey = mode === "journey";
+  if (el.btnPrev) el.btnPrev.disabled = session.loading || session.animBusy || !journey || level <= 1;
+  if (el.btnNext) el.btnNext.disabled = session.loading || session.animBusy || !journey || level >= 100;
+  for (const btn of [el.hSpare, el.hWhistle, el.hHint]) {
+    if (btn) btn.disabled = session.loading || session.animBusy || !s;
+  }
+  if (el.hHint) el.hHint.disabled = session.loading || session.animBusy || !s || session.hinting;
+
   if (!s) {
     if (el.left) el.left.textContent = "…";
     if (el.mats) el.mats.textContent = "…";
@@ -109,19 +205,57 @@ function updateHud() {
   if (el.mats) el.mats.textContent = String(freeMats);
   if (el.moves) el.moves.textContent = String(session.moves);
   if (el.btnUndo) el.btnUndo.disabled = session.animBusy || session.loading || session.undoStack.length === 0;
-  if (el.btnRestart) el.btnRestart.disabled = session.animBusy || session.loading;
+  if (el.btnRestart) {
+    el.btnRestart.disabled = session.animBusy || session.loading;
+    el.btnRestart.textContent = restartLabel();
+  }
   if (el.dockHint) {
     if (session.loading) el.dockHint.textContent = "Growing the meadow…";
     else if (s.status === "win") el.dockHint.textContent = "Every lantern has been fed. Lovely work!";
-    else if (s.status === "stuck") el.dockHint.textContent = "No free mat matches the next lantern — undo a move or restart.";
+    else if (s.status === "stuck") el.dockHint.textContent = "No free mat matches the next lantern colour — undo a move or restart.";
     else if (session.pendingConfirm != null) el.dockHint.textContent = "Tap the glowing panda again to send that troupe.";
+    else if (mode === "nightly") el.dockHint.textContent = "Tonight's nightly lantern puzzle — same rules, fresh board every day.";
+    else if (mode === "endless") el.dockHint.textContent = "Endless run — keep going as far as you can.";
     else el.dockHint.textContent = DEFAULT_HINT;
   }
 }
 
+/* ---------------- tooltips ---------------- */
+function showTooltip(kind) {
+  const t = TIPS[kind];
+  if (!t || !el.tooltip) return;
+  if (el.tooltipTitle) el.tooltipTitle.textContent = t.title;
+  if (el.tooltipText) el.tooltipText.textContent = t.text;
+  showModal(el.tooltip);
+  if (el.tooltipOk) el.tooltipOk.focus({ preventScroll: true });
+}
+function hideTooltip() { hideModal(el.tooltip); }
+function checkTooltips() {
+  const s = session.state;
+  if (!s) return null;
+  const present = [];
+  if (s.troupes.some(t => t.size === 3)) present.push("trio");
+  if (s.rocks && s.rocks.length) present.push("rocks");
+  if (s.troupes.some(t => t.sleepy)) present.push("sleepy");
+  if (s.gates && s.gates.length) present.push("gates");
+  if (s.rivers.some(l => l.some(x => x.misty))) present.push("misty");
+  if (s.rivers.length > 1) present.push("twin");
+  const kind = present.find(k => !(save.seenTips && save.seenTips[k]));
+  if (!kind) return null;
+  save.seenTips[kind] = true;
+  store.save(save);
+  showTooltip(kind);
+  return kind;
+}
+app.checkTooltips = checkTooltips;
+app.showTooltip = showTooltip;
+app.hideTooltip = hideTooltip;
+
 /* ---------------- level loading ---------------- */
 const levelCache = new Map();
 let loadSerial = 0;
+let currentLevel = startLevel;
+let currentMode = startMode;
 
 async function getLevel(n) {
   if (levelCache.has(n)) return levelCache.get(n);
@@ -129,14 +263,15 @@ async function getLevel(n) {
   if (gen) levelCache.set(n, gen);
   return gen;
 }
-function pregen(n) {
-  if (n < 1 || n > 100 || levelCache.has(n)) return;
+function pregen(n, mode) {
+  if (mode !== "journey" || n < 1 || n > 100 || levelCache.has(n)) return;
   getLevel(n).catch(() => {});
 }
 
-let currentLevel = startLevel;
-async function loadLevel(n) {
-  n = clampLevel(n);
+async function loadLevel(n, opts = {}) {
+  const mode = opts.mode || currentMode || "journey";
+  const fresh = !!opts.fresh;
+  n = clampAnyLevel(n, mode);
   const serial = ++loadSerial;
   app.error = null;
   session.setLoading(true);
@@ -154,17 +289,75 @@ async function loadLevel(n) {
   }
   app.genMs = Math.round(performance.now() - t0);
   currentLevel = n;
+  currentMode = mode;
   app.level = n;
-  session.load(gen, n);
+  app.mode = mode;
+  session.load(gen, n, { mode, fresh });
   hideDialogs();
-  try { history.replaceState(null, "", "?level=" + n); } catch (e) {}
-  save.current = { mode: "journey", level: n, moves: [] };
-  store.save(save);
+  try { history.replaceState(null, "", modeUrl(mode, n)); } catch (e) {}
   setLoading(false);
   updateHud();
   app.loaded = true;
   if (app.sceneReady) app.ready = true;
-  pregen(n + 1);
+  checkTooltips();
+  pregen(n + 1, mode);
+}
+
+/* ---------------- helpers / modes ---------------- */
+function useSpareMat() {
+  return session.useSpareMat();
+}
+function useWhistle() {
+  return session.useWhistle();
+}
+async function useHint() {
+  const r = await session.useHint();
+  updateHud();
+  return r;
+}
+
+function switchMode(mode) {
+  if (session.loading) return;
+  if (session.mode === mode) return;
+  if (mode === "journey") loadLevel(journeyContinueLevel(save), { mode: "journey" });
+  else if (mode === "nightly") loadLevel(dailyNumber(), { mode: "nightly" });
+  else loadLevel(endlessStart(save), { mode: "endless" });
+}
+
+/* ---------------- restart flow ---------------- */
+let restartFrom = "bar";
+function hideRestart() { hideModal(el.restartDlg); }
+function requestRestart(from = "bar") {
+  restartFrom = from || "bar";
+  if (session.animBusy || session.loading) return;
+  const cost = session.restartCost ? session.restartCost() : 0;
+  if (!cost) { doRestart(); return; }
+  if ((save.coins || 0) < cost) {
+    toast("Restarting costs " + cost + " coins - you have " + (save.coins || 0));
+    if (restartFrom === "stuck") showStuck();
+    return;
+  }
+  if (el.restartTitle) el.restartTitle.textContent = "Restart for " + cost + " coins?";
+  if (el.restartMsg) {
+    el.restartMsg.textContent = "You have not cleared this level yet, so restarting costs " +
+      cost + " coins. You have " + (save.coins || 0) + ".";
+  }
+  showModal(el.restartDlg);
+  if (el.restartNo) el.restartNo.focus({ preventScroll: true });
+}
+function doRestart() {
+  const cost = session.restartCost ? session.restartCost() : 0;
+  hideRestart();
+  if (cost) {
+    if ((save.coins || 0) < cost) return;
+    save.coins -= cost;
+    store.save(save);
+    updateHud();
+    toast("-" + cost + " coins for the restart");
+  }
+  const mode = session.mode || currentMode;
+  const level = session.level || currentLevel;
+  loadLevel(level, { mode, fresh: true });
 }
 
 /* ---------------- session events ---------------- */
@@ -186,33 +379,112 @@ session.on("confirm", () => {
   updateHud();
   toast("Tap the same panda again to send it.");
 });
-session.on("undo", () => { hideDialogs(); updateHud(); });
+session.on("undo", () => { hideDialogs(); updateHud(); announce("Undone"); });
 session.on("restart", () => { hideDialogs(); updateHud(); });
+session.on("settled", () => checkTooltips());
+
+session.on("helper", (p) => {
+  updateHud();
+  if (!p) return;
+  if (p.kind === "spare") {
+    if (p.ok) { announce("A spare mat is open."); toast("Spare mat opened"); }
+    else if (p.reason === "empty") { announce("No spare mats left."); toast("No spare mats left — visit the shop."); }
+  } else if (p.kind === "whistle") {
+    if (p.ok) { announce("The whistle woke every sleepy troupe."); toast("Sleepyheads woken"); }
+    else if (p.reason === "none") { announce("No sleepy troupes right now."); toast("Nobody is sleeping"); }
+    else if (p.reason === "empty") { announce("No whistles left."); toast("No whistles left — visit the shop."); }
+  } else if (p.kind === "hint") {
+    if (p.pending) { announce("Looking for a way in..."); }
+    else if (p.ok) {
+      if (p.fallback) announce("Not certain, but this troupe can move.");
+      else announce("Try the highlighted troupe.");
+      toast("Try the highlighted troupe");
+    } else if (p.reason === "empty") { announce("No hints left."); toast("No hints left — visit the shop."); }
+    else if (p.reason === "stuck") { announce("No troupe can move right now."); toast("No troupe can move right now"); }
+  }
+});
+session.on("hint", () => { updateHud(); });
+
+/* ---------------- win / stuck dialogs ---------------- */
+let winModeSnapshot = "journey";
+let winLevelSnapshot = 1;
 
 function showWin() {
-  const stars = 3; // no helpers are used in journey play
-  const prev = save.stars[currentLevel] || 0;
-  save.stars[currentLevel] = Math.max(prev, stars);
-  save.unlocked = Math.max(save.unlocked || 1, Math.min(100, currentLevel + 1));
-  save.current = { mode: "journey", level: currentLevel, moves: session.history.slice() };
+  const mode = session.mode || "journey";
+  const level = session.level || 1;
+  const stars = starsFor(session.helpersUsed || 0);
+  const repeat = levelDone(save, mode, level);
+  const reward = bambooReward(level, repeat);
+  save.bamboo = (save.bamboo || 0) + reward;
+  if (mode === "journey") {
+    save.stars[level] = Math.max(save.stars[level] || 0, stars);
+    save.unlocked = Math.max(save.unlocked || 1, Math.min(100, level + 1));
+    save.current = { mode: "journey", level: Math.min(100, level + 1), moves: [] };
+  } else if (mode === "nightly") {
+    const key = todayKey();
+    if (save.lastNightly !== key) {
+      const y = new Date(Date.now() - 86400000);
+      const yk = todayKey(y);
+      save.streak = save.lastNightly === yk ? (save.streak || 0) + 1 : 1;
+      save.lastNightly = key;
+    }
+  } else if (mode === "endless") {
+    save.endlessBest = Math.max(save.endlessBest || 0, level);
+  }
   store.save(save);
+  winModeSnapshot = mode;
+  winLevelSnapshot = level;
+
+  if (el.winEyebrow) el.winEyebrow.textContent = mode === "nightly" ? "Nightly Lantern" : mode === "endless" ? "Endless run" : "Level cleared";
+  if (el.winTitle) el.winTitle.textContent = mode === "nightly" ? "Nightly Lantern complete!" : mode === "endless" ? "Endless level clear!" : "Level clear!";
+  if (el.winStars) {
+    el.winStars.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+    el.winStars.setAttribute("aria-label", stars + " of 3 stars");
+  }
   if (el.winText) {
     const ms = session.moves;
-    el.winText.textContent = "Level " + currentLevel + " cleared in " + ms + " move" + (ms === 1 ? "" : "s") + ". The lanterns are glowing.";
+    let text;
+    if (mode === "journey") {
+      text = "Level " + level + " cleared in " + ms + " move" + (ms === 1 ? "" : "s") +
+        ". +" + reward + " bamboo earned." +
+        (repeat ? " Half reward - you cleared this level before." : "") +
+        " Exchange it for coins in the shop.";
+    } else {
+      text = "+" + reward + " bamboo earned in " + ms + " move" + (ms === 1 ? "" : "s") + "." +
+        (repeat ? " Half reward - you cleared this level before." : "") +
+        " Exchange it for coins in the shop." +
+        (save.streak && mode === "nightly" ? " Streak: " + save.streak + " days 🔥" : "") +
+        (mode === "nightly" ? " Your journey continues at level " + journeyContinueLevel(save) + "." : "");
+    }
+    el.winText.textContent = text;
   }
-  if (el.winStars) el.winStars.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   if (el.winNext) {
-    const last = currentLevel >= 100;
-    el.winNext.textContent = last ? "Journey complete" : "Next level";
-    el.winNext.disabled = last;
+    if (mode === "nightly") {
+      el.winNext.textContent = "Continue journey";
+      el.winNext.disabled = false;
+    } else if (mode === "endless") {
+      el.winNext.textContent = "Next level";
+      el.winNext.disabled = false;
+    } else {
+      const last = level >= 100;
+      el.winNext.textContent = last ? "Journey complete" : "Next level";
+      el.winNext.disabled = last;
+    }
   }
-  if (el.winDlg) el.winDlg.hidden = false;
+  showModal(el.winDlg);
   if (el.winNext && !el.winNext.disabled) el.winNext.focus({ preventScroll: true });
   updateHud();
 }
 
 function showStuck() {
-  if (el.stuckDlg) el.stuckDlg.hidden = false;
+  if (el.stuckSpare) {
+    const s = session.state;
+    const paramsMats = (session.params && session.params.mats) || 4;
+    el.stuckSpare.disabled = !s || session.spareUsed || s.mats.length > paramsMats;
+  }
+  if (el.stuckRestart) el.stuckRestart.textContent = restartLabel();
+  audio.tone(220, 0.3, "sine", 0.15);
+  showModal(el.stuckDlg);
   if (el.stuckUndo) el.stuckUndo.focus({ preventScroll: true });
 }
 
@@ -220,35 +492,79 @@ session.on("win", () => showWin());
 session.on("stuck", () => showStuck());
 
 /* ---------------- buttons ---------------- */
-if (el.btnPrev) el.btnPrev.addEventListener("click", () => { if (currentLevel > 1) loadLevel(currentLevel - 1); });
-if (el.btnNext) el.btnNext.addEventListener("click", () => { if (currentLevel < 100) loadLevel(currentLevel + 1); });
-if (el.btnUndo) el.btnUndo.addEventListener("click", () => {
-  if (!session.undo()) { if (!session.animBusy && session.state && session.undoStack.length === 0) toast("Nothing to undo yet."); }
+onBtn(el.btnPrev, () => {
+  if (session.mode === "journey" && currentLevel > 1) loadLevel(currentLevel - 1, { mode: "journey" });
 });
-if (el.btnRestart) el.btnRestart.addEventListener("click", () => {
-  if (session.restart()) hideDialogs();
+onBtn(el.btnNext, () => {
+  if (session.mode === "journey" && currentLevel < 100) loadLevel(currentLevel + 1, { mode: "journey" });
 });
-if (el.winNext) el.winNext.addEventListener("click", () => {
+onBtn(el.btnUndo, () => {
+  if (!session.undo()) {
+    if (!session.animBusy && session.state && session.undoStack.length === 0) toast("Nothing to undo yet.");
+  }
+});
+onBtn(el.btnRestart, () => {
+  if (session.animBusy || session.loading) return;
+  requestRestart("bar");
+});
+onBtn(el.hSpare, () => useSpareMat());
+onBtn(el.hWhistle, () => useWhistle());
+onBtn(el.hHint, () => useHint());
+onBtn(el.modeJourney, () => switchMode("journey"));
+onBtn(el.modeNightly, () => switchMode("nightly"));
+onBtn(el.modeEndless, () => switchMode("endless"));
+onBtn(el.tooltipOk, () => hideTooltip());
+onBtn(el.winNext, () => {
   hideDialogs();
-  if (currentLevel < 100) loadLevel(currentLevel + 1);
+  const mode = winModeSnapshot;
+  if (mode === "nightly") loadLevel(journeyContinueLevel(save), { mode: "journey" });
+  else if (mode === "endless") loadLevel(winLevelSnapshot + 1, { mode: "endless" });
+  else loadLevel(Math.min(100, winLevelSnapshot + 1), { mode: "journey" });
 });
-if (el.winReplay) el.winReplay.addEventListener("click", () => {
+onBtn(el.winReplay, () => {
   hideDialogs();
-  session.restart();
+  requestRestart("win");
 });
-if (el.stuckUndo) el.stuckUndo.addEventListener("click", () => {
+onBtn(el.stuckUndo, () => {
   hideDialogs();
-  if (!session.undo()) session.restart();
+  session.undo();
 });
-if (el.stuckRestart) el.stuckRestart.addEventListener("click", () => {
+onBtn(el.stuckSpare, () => {
   hideDialogs();
-  session.restart();
+  useSpareMat();
 });
+onBtn(el.stuckRestart, () => {
+  hideDialogs();
+  requestRestart("stuck");
+});
+onBtn(el.stuckClose, () => hideDialogs());
+onBtn(el.restartYes, () => doRestart());
+onBtn(el.restartNo, () => {
+  hideRestart();
+  if (restartFrom === "stuck") showStuck();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (el.restartDlg && !el.restartDlg.hidden) {
+    e.preventDefault();
+    hideRestart();
+    if (restartFrom === "stuck") showStuck();
+  } else if (el.tooltip && !el.tooltip.hidden) {
+    e.preventDefault();
+    hideTooltip();
+  }
+});
+
+ctx.requestRestart = (from) => requestRestart(from);
+ctx.requestHint = () => useHint();
+app.requestRestart = requestRestart;
+app.useHint = useHint;
 
 /* ---------------- boot ---------------- */
 app.worker = startWorker();
 updateHud();
-loadLevel(currentLevel);
+loadLevel(startLevel, { mode: startMode });
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

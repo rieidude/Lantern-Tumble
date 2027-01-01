@@ -40,6 +40,15 @@
       <span class="chip" title="Moves made this level">
         <b id="hudMoves">0</b><small>moves</small>
       </span>
+      <span class="chip chip-meta" title="Bamboo earned">
+        <b id="bambooGame">0</b><small>bamboo</small>
+      </span>
+      <span class="chip chip-meta" title="Coins">
+        <b id="coinGame">0</b><small>coins</small>
+      </span>
+      <span class="chip chip-meta" title="Stars earned">
+        <b id="starsGame">0</b><small>stars</small>
+      </span>
     </div>
 
     <div class="hud-group hud-right">
@@ -49,15 +58,39 @@
   </header>
 
   <footer id="dock">
+    <div id="dockBar">
+      <div id="helpers" aria-label="Helpers">
+        <button id="hSpare" class="helper-btn" type="button" title="Open a spare tea mat (once per level)">Spare mat <span class="badge" id="spareCount">3</span></button>
+        <button id="hWhistle" class="helper-btn" type="button" title="Wake every sleepy troupe">Whistle <span class="badge" id="whistleCount">3</span></button>
+        <button id="hHint" class="helper-btn" type="button" title="Highlight a troupe that can move (H)">Hint <span class="badge" id="hintCount">3</span></button>
+      </div>
+      <nav id="modeBar" aria-label="Game mode">
+        <button id="modeJourney" class="mode-btn" type="button" aria-pressed="true">Journey</button>
+        <button id="modeNightly" class="mode-btn" type="button" aria-pressed="false">Nightly <span id="streakBadge" class="streak-badge"></span></button>
+        <button id="modeEndless" class="mode-btn" type="button" aria-pressed="false">Endless</button>
+      </nav>
+    </div>
     <p id="dockHint" class="dock-hint">Tap a panda to send its troupe to a free mat — match the lantern colours down the river.</p>
   </footer>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="ariaLive" class="sr" aria-live="polite"></div>
+
+  <div id="tooltip" class="modal" role="dialog" aria-modal="true" aria-labelledby="tooltipTitle" hidden>
+    <section class="sheet">
+      <p class="eyebrow">Tip</p>
+      <h2 id="tooltipTitle">Tip</h2>
+      <p id="tooltipText" class="sheet-text"></p>
+      <div class="actions">
+        <button id="tooltipOk" class="btn primary" type="button">Got it</button>
+      </div>
+    </section>
+  </div>
 
   <div id="winDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle" hidden>
     <section class="sheet">
-      <p class="eyebrow">Level cleared</p>
-      <h2 id="winTitle">The lanterns are glowing</h2>
+      <p id="winEyebrow" class="eyebrow">Level cleared</p>
+      <h2 id="winTitle">Level clear!</h2>
       <p id="winStars" class="stars" aria-label="Three stars">★★★</p>
       <p id="winText" class="sheet-text">Every lantern was fed.</p>
       <div class="actions">
@@ -74,7 +107,21 @@
       <p class="sheet-text">No free mat matches the next lantern colour. Take a step back and try another order.</p>
       <div class="actions">
         <button id="stuckUndo" class="btn primary" type="button">Undo last move</button>
+        <button id="stuckSpare" class="btn ghost" type="button">Spare mat</button>
         <button id="stuckRestart" class="btn ghost" type="button">Restart level</button>
+        <button id="stuckClose" class="btn ghost" type="button">Keep looking</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="restartDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="restartTitle" hidden>
+    <section class="sheet">
+      <p class="eyebrow">Restart</p>
+      <h2 id="restartTitle">Restart the level?</h2>
+      <p id="restartMsg" class="sheet-text"></p>
+      <div class="actions">
+        <button id="restartYes" class="btn primary" type="button">Restart</button>
+        <button id="restartNo" class="btn ghost" type="button">Keep playing</button>
       </div>
     </section>
   </div>

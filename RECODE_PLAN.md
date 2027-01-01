@@ -2,7 +2,7 @@
 
 **Branch:** `recode/v2-graphics`
 **Scaffold:** `v2/` (legacy game at the repo root is untouched and still the shippable build)
-**Status:** Phase 2 (motion & FX) complete — `GameScene` renders live levels with input, hit-testing, previews and a full Phaser 4 motion & FX director (hops, pops, rejects, reveal/gate, win cascade, reduced path); engine + layout + browser tests green. Next: Phase 3 (full game controller).
+**Status:** Phase 3 (full game controller) complete — the v2 shell plays all 100 journey levels plus Nightly Lantern and Endless with helpers (spare mat, whistle, hint via worker + fallback), tooltips, restart charge, autosave/resume with undo, a full DOM HUD/dialog flow and the legacy Web Audio synth ported early; engine + layout + browser tests green. Next: Phase 4 (screens, PWA, manifest, service worker).
 
 ---
 
@@ -97,23 +97,26 @@ v2/
       index.js               # public re-exports
     state/
       save.js                # DONE — defaultSave, sanitizeSave, createSaveStore(env)
-    game/                    # DONE (Phase 1 slice); Phase 3 extends with helpers/modes/hint
+    game/                    # DONE — Phase 3 full controller (helpers, modes, hint, autosave)
       context.js             # shared ctx = { session, save } (scene reads session, save)
-      session.js             # GameSession: load, tryMove (busy gate), undo, restart, hover/focus, confirm, events
+      session.js             # GameSession: load/resume, tryMove (busy gate), tagged undo, restart, helpers, async hint, persist callback, events
     render/                  # DONE (Phase 1)
       layout.js              # pure computeLayout / hexToPixel / pixelToHex / matSlotCenter
       palettes.js            # 10 place palettes mapped across the 100 journey levels
       textures.js            # 2x procedural texture baker (hex tiles, pandas, lanterns, mats, props)
       GameScene.js           # Phaser scene: scenery, river, mats, troupes, previews, input, choreography
       # Phase 2 splits out: app.js (quality tiers), layers/, anim/ (event → TweenChain director), scenes/HudScene.js
-    ui/                      # PHASE 4 — DOM screens (title/map/shop/settings/how) + dialogs + HUD bindings
-    audio/                   # PHASE 4 — port of AudioSys (Web Audio synth)
+    ui/                      # PHASE 4 — DOM screens (title/map/shop/settings/how); game HUD/dialogs live in main.js (Phase 3)
+    audio/                   # DONE in Phase 3 — port of AudioSys (Web Audio synth) + vibrate
     platform/                # PHASE 4 — PWA install/update, SW registration, haptics
   test/
     engine.test.mjs          # DONE — 15 node:test cases (legacy self-tests 1–13 + save/economy/fallback)
     layout.test.mjs          # DONE — 7 node:test cases for hex/layout maths incl. legacy DIRS quirks
     smoke.cjs                # DONE — Playwright boot/render/resize smoke (15 checks)
     phase1.cjs               # DONE — Playwright Phase 1 suite (69 checks: input, previews, HUD, dialogs, mobile, cosmetics, complex levels)
+    phase2.cjs               # DONE — Playwright Phase 2 motion/FX suite (49 checks)
+    phase3.cjs               # DONE — Playwright Phase 3 controller suite (64 checks: helpers, hint, tooltips, modes, restart, autosave, audio)
+    phase3-unit.test.mjs     # DONE — 4 node:test cases (audio synth, economy helpers, 5-mat layout)
     parity.cjs               # DONE — compares 15 sampled levels against legacy findLevel() via Playwright
   package.json               # scripts + pinned phaser 4.3.0 (provenance; not needed to run)
 ```
@@ -178,8 +181,8 @@ v2/
 | **0. Prep** | Branch, vendor Phaser, extract pure engine + worker + save/economy, unit tests, Phaser scaffold, smoke + parity scripts, this plan | Unit 15/15, smoke 10/10, parity 15/15, zero console errors | **DONE** |
 | **1. Renderer foundation** | Layout maths, texture baker, `GameScene` renders a real level from `G.state`, pointer + keyboard input with one-tap touch, hover/focus preview, resize | Level 1–2 playable start-to-finish on v2 scene with plain sprites (no fancy FX yet); layout matches legacy fit on phone + desktop | **DONE** — engine 15/15, layout 7/7, smoke 15/15, phase1 69/69 (DPR2 desktop + phone, level 1 win → level 2, level 31/70, cosmetics) |
 | **2. Motion & FX** | Event→TweenChain director, roll/bump/land/collect/depart/reveal/gateOpen, particles, lantern glow, river animation, place palettes, reduced-motion path | All mechanics visually readable; feels better than legacy; 60 fps budget on reference phone | **DONE** — motion 49/49 (unreduced/reduced, rejects, reveal/gate, win cascade counts, twin rivers, resize-during-move); real-device 60 fps budget still to measure in Phase 5 |
-| **3. Full game controller** | `loadLevel`, commit/undo, helpers (spare mat, whistle, hint via worker), tooltips, modes (journey/nightly/endless), autosave/resume, HUD | All 100 levels + nightly + endless playable in v2; save format and positions identical | planned |
-| **4. Screens, audio, PWA** | Title, map, shop (live previews from baked textures), settings, how-to, dialogs; restyled CSS; audio port; manifest icons; v2 service worker + update button | Full feature parity with legacy; installable/offline; shop/rooms polished | planned |
+| **3. Full game controller** | `loadLevel`, commit/undo, helpers (spare mat, whistle, hint via worker), tooltips, modes (journey/nightly/endless), autosave/resume, HUD | All 100 levels + nightly + endless playable in v2; save format and positions identical | **DONE** — unit 26/26, phase3 64/64 (helpers + hint fallback, tooltips, journey/nightly/endless, restart charge, autosave/resume + undo, audio synth ported early) |
+| **4. Screens, PWA** | Title, map, shop (live previews from baked textures), settings, how-to, dialogs; restyled CSS; manifest icons; v2 service worker + update button | Full feature parity with legacy; installable/offline; shop/rooms polished | planned |
 | **5. Verification & cutover** | Port e2e/nightly/persist/sw-update/mobile/playtest suites to v2, acceptance pass, perf + a11y audit, promote `v2/` to root, bump SW, update README/HANDOFF | All legacy suites pass against v2; legacy files removed; Pages serves new build | planned |
 
 **Cutover note:** until Phase 5, root files stay the live game and `v2/` is served alongside (e.g. `/v2/`). At cutover either move `v2/*` to the root (favouring a simple static folder) or publish `v2/`; update the service worker cache name and bump `VERSION`.
@@ -189,8 +192,8 @@ v2/
 ## 8. Verification commands
 
 ```bash
-# unit tests (pure engine + layout maths, Node only) — 22 pass, ~16 s
-cd v2 && node --test test/engine.test.mjs test/layout.test.mjs
+# unit tests (pure engine + layout maths + audio/economy, Node only) — 26 pass, ~16 s
+cd v2 && node --test test/engine.test.mjs test/layout.test.mjs test/phase3-unit.test.mjs
 
 # static server for repo root (any port; scripts default to 8123)
 python3 -m http.server 8123 --directory . &
@@ -199,6 +202,7 @@ python3 -m http.server 8123 --directory . &
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/smoke.cjs       # 15/15, screenshots /tmp/v2-phase1-smoke*.png
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase1.cjs      # 69/69, screenshots /tmp/v2-phase1/*.png
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase2.cjs      # 49/49, screenshots /tmp/v2-phase2/*.png
+NODE_PATH=/tmp/pwrun/node_modules node v2/test/phase3.cjs      # 64/64, screenshots /tmp/v2-phase3/*.png
 
 # legacy ↔ v2 board parity
 NODE_PATH=/tmp/pwrun/node_modules node v2/test/parity.cjs      # 15/15 identical boards
@@ -227,6 +231,15 @@ Phone network access for manual checks: `http://localhost:8123/v2/`.
 - **Headless timing:** Playwright SwiftShader renders ~7 fps, and Phaser's smoothed `delta` (≈16.7 ms/frame) makes game time run several times slower than wall time — Phase 2 tests use `settings.reduced` where possible and generous `waitForFunction` timeouts, with a small number of full-speed scenarios. Real-device 60 fps validation remains a Phase 5 item.
 - **Bug caught by tests:** reduced `popLane` originally returned before refilling the visible lane window (lane shrank mid-move) and the blocked-reject path passed the session wrapper instead of `s.state` to `pathCells` (no blocker ring/✕); both fixed and pinned by `phase2.cjs`.
 
+**Phase 3 notes (resolved defaults):**
+
+- **Controller shape:** `src/main.js` owns the DOM HUD, mode/helper buttons, tooltips, dialogs, URL state and aria live; `GameSession` owns the rules-adjacent state (mode, `helpersUsed`, `spareUsed`, tagged undo snapshots, persist callback, async hint). `load(gen, level, {mode, fresh})` resumes a matching `save.current` by replaying its moves, rebuilds tagged undo snapshots during replay, and clears them on `fresh`.
+- **Helpers & hint:** spare mat decrements inventory and calls `addSpareMat`; whistle wakes all sleepers and pushes an undoable snapshot; undo restores state, moves and history counts. `solutionHint` validates the exact next move by replaying the solution prefix + `stateKey`, falls back to worker `askHint`, and on worker failure refunds the cost and highlights a movable troupe. Highlight auto-clears after 3 s.
+- **Modes, restart & save:** nightly board uses `dailyNumber(now)` with streak + `lastNightly`; endless uses `endlessStart(save)` and tracks `endlessBest`; only journey writes `save.current`. Win records stars (by helpers used), bamboo (half on repeats), unlocks/advances journey current to the next level with `moves: []`. Restart is free on a cleared level; an uncleared level after a move costs 25 coins with confirm dialog (or refuses when coins are short). `restartCharge(save, run, now)` gained an injectable clock.
+- **Tooltips & dialogs:** first-encounter tips show once in legacy order (trio, rocks, sleepy, gates, misty, twin) and persist `seenTips`; restart/win/stuck/tooltip dialogs are DOM modals with Escape handling and an `ariaLive` region.
+- **Audio:** `src/audio/AudioSys.js` ports the legacy Web Audio synth with an injectable `env`, lazy context creation on the first user gesture, master/music/SFX buses, settings-aware mute, pentatonic music loop, all SFX and `vibrate`. `MotionDirector` emits event sounds/vibrations (including reduced motion); `window.__audio` exposes the instance. Phaser itself creates an AudioContext at boot, so tests assert lazy init via `audio.ctx` rather than zero page contexts.
+- **Tests & fixtures:** Phase 1/2 save fixtures seed all `seenTips` so tooltip modals don't intercept input, and the R-key check clicks through `#restartDlg`. New suites: `phase3-unit.test.mjs` (4 tests) and `phase3.cjs` (9 scenarios, 64 checks). Bug caught and fixed: replay undo snapshots kept the wrong moves/history counts while resuming.
+
 **Finding (already hit in the scaffold):** Phaser 4.3.0 **camera-wide external filters**
 (`cameras.main.filters.external.addVignette`) blanked almost the entire scene under
 headless Chromium + SwiftShader — the scene rendered correctly the moment the filter was
@@ -241,7 +254,7 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 - **Phaser 4 freshness** — v4 is newer than the widely known v3; pin 4.3.0 and rely on the shipped `types/phaser.d.ts` + `skills/` docs. Do not copy v3-only APIs.
 - **Bundle weight** — 411 KB gzip Phaser on first load; service-worker precache solves repeat visits; keep an eye on mobile cold start.
 - **Generator parity** — any future generator change must be a deliberate versioned decision (save compatibility), not an accident. The parity test only samples 15 levels; re-run a full 100-level check before cutover.
-- **Scope** — Phase 2/3 are the bulk of the work; keep the pure engine and its tests green at every step so the game is always playable.
+- **Scope** — Phases 2–3 are done; Phase 4 (screens/PWA) and Phase 5 (verification/cutover) remain. Keep the pure engine and its tests green at every step so the game is always playable.
 
 **Decisions to confirm with the owner (defaults chosen)**
 
@@ -257,12 +270,15 @@ post-processing only after testing on real hardware and keeping a non-filter fal
 - `v2/vendor/phaser/` — Phaser 4.3.0 ESM + licence (from npm `phaser@4.3.0`).
 - `v2/src/engine/` — the complete pure rules engine, generator, solver/bots, economy, module worker + client, exported via `index.js`.
 - `v2/src/state/save.js` — save defaults/validation/two-store persistence with injectable storage.
-- `v2/src/game/context.js`, `v2/src/game/session.js` — Phase 1 session state machine (load, tryMove with busy gate, undo, restart, hover/focus/confirm, events) shared by the DOM HUD and scene.
-- `v2/src/render/layout.js`, `palettes.js`, `textures.js`, `motion.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker (incl. white FX sprites), the `MotionDirector` (hops, lantern pops, lane refills, pip pulse, rejects, reveal/gate, win cascade, reduced path, counters) and the live Phaser `GameScene` (scenery, river lanes with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, DPR-aware resize, pointer + keyboard input).
-- `v2/index.html`, `v2/styles.css`, `v2/src/main.js` — game shell with DOM HUD (level/place, next-colour dot, lanterns left, free mats, moves, Undo/Restart), dock hint, toast, win (stars + Next/Replay) and stuck dialogs, loading overlay; `?level=N` deep link; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`.
+- `v2/src/game/context.js`, `v2/src/game/session.js` — full `GameSession` controller (load/resume replay, tryMove with busy gate, tagged undo, restart, hover/focus/confirm, helpers, async hint, persist callback, events) shared by the DOM HUD and scene.
+- `v2/src/audio/AudioSys.js` — legacy Web Audio synth port (`AudioSystem`, singleton `audio`, `vibrate`), injectable env, Node-safe.
+- `v2/src/render/layout.js`, `palettes.js`, `textures.js`, `motion.js`, `GameScene.js` — pure layout maths, 10 place palettes, 2× procedural texture baker (incl. white FX sprites), the `MotionDirector` (hops, lantern pops, lane refills, pip pulse, rejects, reveal/gate, helper whistle/spare/hint FX, event audio, win cascade, reduced path, counters) and the live Phaser `GameScene` (scenery, river lanes with NEXT ring + followers, mats with pandas/carried pips, troupes with arrows/scarves/blankets, hover/focus previews with blocker marks, DPR-aware resize, pointer + keyboard input, `H` hint / `R` restart).
+- `v2/index.html`, `v2/styles.css`, `v2/src/main.js` — game shell with DOM HUD (level/place, mode label, meta chips, streak badge, next-colour dot, lanterns left, free mats, moves, Undo/Restart), helper dock (spare mat / whistle / hint with badges), mode bar (journey/nightly/endless), dock hint, toast, tooltip, restart, win (stars + Next/Replay) and stuck (spare/undo/restart/close) dialogs, aria live, loading overlay; `?level=N` and `?mode=nightly|endless` deep links; exposes `window.__app`, `window.__session`, `window.__game`, `window.__scene`, `window.__audio`.
 - `v2/test/engine.test.mjs` — 15/15 pass.
 - `v2/test/layout.test.mjs` — 7/7 pass.
 - `v2/test/smoke.cjs` — 15/15 pass (boot, Phaser 4.3.0 WebGL, worker, level 1 state, scene layers/views, HUD, DPR1 canvas, resize, screenshots).
 - `v2/test/phase1.cjs` — 69/69 pass (DPR2 render + hover preview + resize + stuck dialog; mouse/keyboard play with undo/restart/busy gate/win/next level/save; unreduced choreography; mobile touch layout/tap/remembered press on drift; confirm mode; cosmetics; level 31 rocks/gates/sleepers/reject toast; level 70 twin rivers/3 mats).
 - `v2/test/phase2.cjs` — 49/49 pass (FX textures/emitters/lanes; unreduced hop chain + busy gate + counters + FX cleanup; blocked/sleepy/noMat rejects; reveal x2 + gateOpen; full unreduced win cascade + lightened dialog backdrop + exact cascade totals; reduced path + direct lane pop + resize during move + reduced win; twin-river lane pops/reveal/gate).
+- `v2/test/phase3-unit.test.mjs` — 4 tests: fake AudioContext buses/settings/SFX/music, economy helpers (`dailyNumber`, `journeyContinueLevel`, `endlessStart`, `levelDone`, `starsFor`, `restartCharge`), 5-mat layout fit.
+- `v2/test/phase3.cjs` — 64/64 pass (A helpers spare/hint/fallback/inventory, B whistle unreduced + undo, C tooltips order/seen/Escape/move trigger, D journey win/2-star/replay/half-reward/next, E nightly fixed date/streak/current preserved/continue journey, F endless deep link/best/next/switch, G restart charge dialog/keep/pay/refusal/cleared free, H autosave/resume reload/undo after reload/fresh, I fake audio unlock/buses/mute/SFX-only).
 - `v2/test/parity.cjs` — 15/15 sampled levels byte-identical to legacy `findLevel()`.

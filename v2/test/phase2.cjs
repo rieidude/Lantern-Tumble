@@ -28,7 +28,8 @@ function makeSave(over = {}) {
     ownedShapes: ["round"], ownedPatterns: ["plain"], ownedPandas: ["classic"],
     shape: "round", pattern: "plain", panda: "classic",
     settings: { music: true, sound: true, vibrate: true, confirm: false, largeSym: false, reduced: false, customPanda: false },
-    streak: 0, lastNightly: "", seenTips: {},
+    streak: 0, lastNightly: "",
+    seenTips: { trio: true, rocks: true, sleepy: true, gates: true, misty: true, twin: true },
     current: { mode: "journey", level: 1, moves: [] },
     endlessBest: 0, savedAt: 1,
   };

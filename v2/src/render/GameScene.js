@@ -10,6 +10,7 @@ import { ctx } from "../game/context.js";
 import { computeLayout, hexToPixel, pixelToHex, matSlotCenter, clamp } from "./layout.js";
 import { paletteForLevel, paletteIndexForLevel } from "./palettes.js";
 import { MotionDirector } from "./motion.js";
+import { audio } from "../audio/AudioSys.js";
 import {
   bakeCommon, bakeProps, ensureHexTexture, ensureMatTexture, ensurePandaTexture, ensureLanternTexture,
   LANTERN_TEX, PANDA_TEX, ROCK_TEX, GATE_TEX, BLANKET_TEX, HEX_TEX, TEX_SCALE,
@@ -180,6 +181,8 @@ export class GameScene extends Phaser.Scene {
     add("reject", (p) => this.onReject(p));
     add("confirm", () => this.syncPreview());
     add("win", () => this.onWin());
+    add("whistle", (p) => this.onWhistle(p));
+    add("hint", (p) => { if (this.motion) this.motion.hintFlash(p); });
   }
 
   cleanup() {
@@ -593,6 +596,16 @@ export class GameScene extends Phaser.Scene {
   syncState() {
     const s = this.session && this.session.state;
     if (!s || !this.layout) return;
+    const wantMats = Math.max(1, s.mats.length);
+    if (this.layout.nMats !== wantMats) {
+      const prevMats = this.layout.nMats;
+      this.fullBuild();
+      if (wantMats > prevMats && this.motion) {
+        const mv = this.views.mats[wantMats - 1];
+        if (mv) this.motion.playSpareMat(mv);
+      }
+      return;
+    }
     if (this.motion) this.motion.syncClear();
     for (const o of this.animTargets) { try { this.tweens.killTweensOf(o); } catch (e) {} }
     this.animTargets = [];
@@ -1129,9 +1142,10 @@ export class GameScene extends Phaser.Scene {
     const tag = ae && ae.tagName ? ae.tagName : "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (tag === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
-    const winDlg = document.getElementById("winDlg");
-    const stuckDlg = document.getElementById("stuckDlg");
-    if ((winDlg && !winDlg.hidden) || (stuckDlg && !stuckDlg.hidden)) return;
+    for (const mid of ["winDlg", "stuckDlg", "restartDlg", "tooltip"]) {
+      const dlg = document.getElementById(mid);
+      if (dlg && !dlg.hidden) return;
+    }
     const key = e.key;
     if (e.ctrlKey || e.metaKey) {
       if (key.toLowerCase() === "z") {
@@ -1147,8 +1161,15 @@ export class GameScene extends Phaser.Scene {
       if (s.focusId != null) { e.preventDefault(); if (s.canAct) s.tryMove(s.focusId); }
       else if (key === "Enter") { e.preventDefault(); s.cycleFocus(1); }
     } else if (key === "u" || key === "U") { if (s.undo()) this.clearPress(); }
-    else if (key === "r" || key === "R") { if (s.restart()) this.clearPress(); }
-    else if (key === "Escape") { s.clearPreview(); this.clearPress(); }
+    else if (key === "h" || key === "H") {
+      e.preventDefault();
+      if (ctx.requestHint) ctx.requestHint();
+    } else if (key === "r" || key === "R") {
+      e.preventDefault();
+      this.clearPress();
+      if (ctx.requestRestart) ctx.requestRestart("key");
+      else if (s.restart()) this.clearPress();
+    } else if (key === "Escape") { s.clearPreview(); this.clearPress(); }
   }
 
   /* ======================= motion director hooks ======================= */
@@ -1182,5 +1203,17 @@ export class GameScene extends Phaser.Scene {
 
   onWin() {
     if (this.motion) this.motion.win();
+    else audio.win();
+  }
+
+  onWhistle(payload) {
+    const finish = () => {
+      const session = this.session;
+      if (!session || !session.animBusy) return;
+      session.finishWhistle();
+      if (this.pendingResize) this.applyViewport();
+    };
+    if (!this.motion) { finish(); return; }
+    this.motion.playWhistle(payload, finish);
   }
 }

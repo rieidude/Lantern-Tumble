@@ -27,7 +27,8 @@ function makeSave(over = {}) {
     ownedShapes: ["round"], ownedPatterns: ["plain"], ownedPandas: ["classic"],
     shape: "round", pattern: "plain", panda: "classic",
     settings: { music: true, sound: true, vibrate: true, confirm: false, largeSym: false, reduced: true, customPanda: false },
-    streak: 0, lastNightly: "", seenTips: {},
+    streak: 0, lastNightly: "",
+    seenTips: { trio: true, rocks: true, sleepy: true, gates: true, misty: true, twin: true },
     current: { mode: "journey", level: 1, moves: [] },
     endlessBest: 0, savedAt: 1,
   };
@@ -252,7 +253,7 @@ async function scenarioA(browser) {
 async function scenarioB(browser) {
   group("B. mouse + keyboard play, undo/restart, busy gate, win -> next level");
   const { context, page, errors } = await openGame(browser, {
-    viewport: { width: 1000, height: 720 }, dpr: 1, save: makeSave({ settings: { reduced: true } }), level: 1,
+    viewport: { width: 1000, height: 720 }, dpr: 1, save: makeSave({ settings: { reduced: true }, coins: 100 }), level: 1,
   });
   const start = await info(page);
   const startJson = await snapshot(page);
@@ -343,9 +344,11 @@ async function scenarioB(browser) {
   await page.waitForFunction(() => window.__session.moves === 1 && !window.__session.animBusy, null, { timeout: 8000 });
   check("B: Ctrl+Z undoes the move", (await snapshot(page)) === key1 && (await info(page)).moves === 1);
 
-  // R key restarts
+  // R key restarts: an uncleared level after a move asks for the 25-coin charge first
   await page.keyboard.press("r");
-  await page.waitForFunction(() => window.__session.moves === 0 && !window.__session.animBusy, null, { timeout: 8000 });
+  await page.waitForFunction(() => !document.getElementById("restartDlg").hidden, null, { timeout: 8000 });
+  await page.click("#restartYes");
+  await page.waitForFunction(() => window.__session.moves === 0 && !window.__session.animBusy && !window.__session.loading, null, { timeout: 15000 });
   s = await info(page);
   check("B: R key restarts the level",
     (await snapshot(page)) === startJson && s.moves === 0 && s.hud.moves === "0" && s.hud.left === "10" && s.hud.undoDisabled === true,
@@ -400,7 +403,9 @@ async function scenarioB(browser) {
   await waitIdle(page);
   check("B: Space sends the focused troupe", (await info(page)).moves === 1 && (await snapshot(page)) === key1);
   await page.keyboard.press("r");
-  await page.waitForFunction(() => window.__session.moves === 0 && !window.__session.animBusy, null, { timeout: 8000 });
+  await page.waitForFunction(() => !document.getElementById("restartDlg").hidden, null, { timeout: 8000 });
+  await page.click("#restartYes");
+  await page.waitForFunction(() => window.__session.moves === 0 && !window.__session.animBusy && !window.__session.loading, null, { timeout: 15000 });
 
   // play the whole level with real mouse clicks
   for (const id of sol) {
@@ -417,10 +422,11 @@ async function scenarioB(browser) {
   check("B: win dialog states moves, stars and next button",
     /Level 1 cleared in 4 moves/.test(s.winText) && s.winStars === "\u2605\u2605\u2605" && s.winNextText === "Next level",
     JSON.stringify({ text: s.winText, stars: s.winStars, next: s.winNextText }));
-  check("B: save records stars, unlock and solved moves",
-    !!saved && saved.stars["1"] === 3 && saved.unlocked >= 2 && saved.current && saved.current.level === 1 &&
-      Array.isArray(saved.current.moves) && saved.current.moves.join(",") === sol.join(","),
-    JSON.stringify(saved && { stars: saved.stars, unlocked: saved.unlocked, current: saved.current }));
+  check("B: save records stars, unlock, bamboo reward and next journey position",
+    !!saved && saved.stars["1"] === 3 && saved.unlocked >= 2 && saved.current && saved.current.mode === "journey" &&
+      saved.current.level === 2 && Array.isArray(saved.current.moves) && saved.current.moves.length === 0 &&
+      saved.bamboo === 145,
+    JSON.stringify(saved && { stars: saved.stars, unlocked: saved.unlocked, current: saved.current, bamboo: saved.bamboo }));
   const winShot = await page.screenshot({ path: SHOTS + "/03-flow-win.png" });
   check("B: win screenshot non-trivial", winShot.length > 20000, winShot.length);
 
