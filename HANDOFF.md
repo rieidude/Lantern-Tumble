@@ -8,23 +8,32 @@
 > [`RECODE_PLAN.md`](RECODE_PLAN.md) for the full recode history.
 >
 > **What changed:** the board is now rendered by Phaser 4.3.0 (vendored ESM,
-> no build step) while the rules engine, generator, solver, economy, save
-> format and the 100 levels are byte-for-byte identical to legacy (guarded by
-> a frozen 100-level parity fixture). Screens, dialogs and the HUD stay
-> semantic DOM.
+> no build step) while the rules engine, solver, economy and save format stay
+> byte-for-byte identical to legacy. The generator is no longer identical —
+> v2.1 deliberately retuned it (§6) and the frozen fixture now pins the v2.1
+> boards. Screens, dialogs and the HUD stay semantic DOM.
 >
-> **Verification:** `npm test` 42/42 node tests, plus browser suites —
-> smoke 15, phase1 69, phase2 49, phase3 64, phase4 106, phase5 43,
-> e2e 56, nightly 17, persist 3, mobile 20, sw-update 9 — and playtest
-> 100/100 solvable. See §12 for commands.
+> **Verification:** `npm test` 44/44 node tests, plus browser suites —
+> smoke 15, phase1 69, phase2 50, phase3 64, phase4 106, phase5 43,
+> e2e 57, nightly 17, persist 3, mobile 20, sw-update 9 — and playtest
+> 200/200 solvable. See §12 for commands.
 >
 > **v2 adjustments — the journey gate.** The journey is now strictly
 > sequential: the player can only open the level they have reached, and a
 > level they cannot finish can be **skipped for 50 coins**. The rule, the
 > plan and the phase log are in
 > [`PROGRESS_GATE_PLAN.md`](PROGRESS_GATE_PLAN.md); §7, §7a and §11
-> describe the behaviour. The rules engine, the generator and the 100 levels
-> are untouched — the frozen legacy parity fixture still passes.
+> describe the behaviour.
+>
+> **v2.1 — a harder game and 200 levels.** The journey is twice as long
+> (**20 places, 200 levels**), it has **ten colours** (two new ones), and it
+> is **at least 25 % harder**: the careful bot's win rate over the whole
+> journey falls from 96 % to **64 %** (−33 % relative), and every band from
+> level 11 up is at least 25 % harder. Fewer mats, denser boards, more sleepers
+> and a lower difficulty target do it — see
+> [`DIFFICULTY_200_PLAN.md`](DIFFICULTY_200_PLAN.md) for the plan and the
+> measured band table. The rules engine is untouched; the frozen fixture now
+> pins the v2.1 boards (`test/fixtures/boards.json`).
 >
 > **Read this first.** The game is a static site rooted at this folder:
 > `index.html` + `styles.css` + `sw.js` + `manifest.webmanifest` + `src/**`
@@ -101,15 +110,16 @@ painted over it). The file is only requested when the toggle is on.
 | `src/` | Application ES modules — see §4 for the module map. | Yes — the game |
 | `vendor/phaser/phaser.esm.min.js`, `LICENSE.md` | Vendored Phaser 4.3.0 ESM bundle (MIT). | Yes — the game |
 | `manifest.webmanifest` | PWA manifest. Note: **not** `manifest.json`. | Yes |
-| `sw.js` | Service worker: versioned precache (`lantern-tumble-v2-3`), `Promise.allSettled` install, `SKIP_WAITING`, network-first navigation, cache-first assets. | Yes |
+| `sw.js` | Service worker: versioned precache (`lantern-tumble-v2-5`), `Promise.allSettled` install, `SKIP_WAITING`, network-first navigation, cache-first assets. | Yes |
 | `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `favicon-32.png` | App icons (already generated; referenced by manifest and HTML). | Yes |
 | `panda.png` | Optional custom panda artwork (Settings toggle). Only fetched when enabled. | Yes |
 | `README.md` | Short player-facing readme. | Yes |
 | `HANDOFF.md` | This document. | Yes (dev) |
 | `RECODE_PLAN.md` | v2 recode plan, phase history, audit findings and verification record. | Yes (dev) |
 | `PROGRESS_GATE_PLAN.md` | The journey-gate + level-skip adjustment: the rule, the phases, the balance review and the phase log. | Yes (dev) |
+| `DIFFICULTY_200_PLAN.md` | The v2.1 rebalance: the difficulty contract, the 200-level data model, the new colours and the measured band table. | Yes (dev) |
 | `package.json` | Scripts (`npm test`, `npm run serve`, suite runners) + pinned `phaser@4.3.0` provenance. Not needed to run. | No (dev) |
-| `test/` | Node tests (`*.test.mjs`), Playwright suites (`*.cjs`), `playtest.mjs`, `fixtures/legacy-levels.json`. | No (dev) |
+| `test/` | Node tests (`*.test.mjs`), Playwright suites (`*.cjs`), `playtest.mjs`, `make-fixture.mjs`, `fixtures/boards.json`. | No (dev) |
 | `download*.png`, `patch.py` | Source artwork and an old patch script from earlier sessions. No effect on the game. Kept on purpose — do not delete. | No (kept) |
 
 **Removed at the Phase 5 cutover:** the legacy single-file `index.html`,
@@ -286,7 +296,7 @@ the "movable" test (awake, not blocked, a free mat exists).
 Generation is **solution-first** and deterministic (seeded `mulberry32`).
 
 1. `levelParams(level)` gives the difficulty curve: grid size, fill, colours,
-   rocks, gates, sleepies, misty, twin, par. Levels 1–100 are split into 10
+   rocks, gates, sleepies, misty, twin, par. Levels 1–200 are split into 20
    **places** of 10 (`PLACES`, `floor((level-1)/10)`), each with its own sky
    palette.
 2. `placeTroupes` lays out the board; a repair loop re-aims blocked troupes
@@ -303,18 +313,28 @@ Generation is **solution-first** and deterministic (seeded `mulberry32`).
    finally falls back to `handLevel1()`. **That fallback should never trigger
    now** — if it does, the generator has regressed.
 
-Current difficulty curve (verified across all 100 levels):
+Current difficulty curve (verified across all 200 levels):
 
-| Level | Grid | Troupes | Mechanics |
-|---|---|---|---|
-| 1–5 | 5×5 | 4–6 | — |
-| 6–20 | 6×7 | 8–11 | trios |
-| 21–30 | 7×8 | 10–13 | rocks, sleepies |
-| 31–45 | 7×8 | 10–13 | + gates |
-| 46–60 | 8×9 | 14–19 | + misty lanterns |
-| 61–100 | 8×11 | 12–24 | + twin rivers |
+| Level | Grid | Mats | Troupes | Mechanics |
+|---|---|---|---|---|
+| 1–2 | 5×5 | 3 | 4–6 | hand-made opening |
+| 3–20 | 6×7 | 2 | 8–11 | trios, 2 sleepers |
+| 21–30 | 7×8 | 2 | 10–13 | rocks, sleepies |
+| 31–45 | 7×8 | 2 | 10–13 | + gates |
+| 46–60 | 8×9 | 2 | 14–19 | + misty lanterns |
+| 61–100 | 8×11 | 2 | 12–24 | + twin rivers |
+| 101–140 | 9×12 | 2 | 16–22 | 9 colours, 2 gates, 4 rocks |
+| 141–200 | 9×13 | 2 | 18–24 | 10 colours, 2 gates, 5 rocks |
 
-Every 5th level is an "easy" one (`fill - 0.12`, one fewer colour).
+**Mats are the tightest lever.** A mat is a slot: with *M* mats at most *M*
+troupes can sit in the pipeline at once, so a troupe sent in the wrong order
+parks on a mat and burns one. Two mats means a wrong send deadlocks the
+board — that is what makes the journey hard (v2.1: three mats for the two
+hand-made opening levels and **two mats for every generated level**; v2.0
+used four mats for the first 60 levels and three after).
+
+Every 5th level is an "easy" one (`fill - 0.12`, one fewer colour, and the
+river's biggest troupe capped at three).
 
 ### Difficulty targeting (playtested)
 
@@ -322,10 +342,12 @@ Difficulty is **not** one global curve any more — it is targeted **per level**
 by searching seeds until the level plays about right.
 
 - **`bandTarget(level)`** — the win rate a *careful* player should have:
-  1.00 (1–10), 0.97 (11–30), 0.94 (31–50), 0.91 (51–70), 0.88 (71–100);
-  every 5th level gets +0.04 (the "easy" levels).
+  0.75 (1–10), 0.73 (11–30), 0.70 (31–50), 0.68 (51–70), 0.66 (71–100),
+  0.64 (101–140), 0.62 (141–200); every 5th level gets +0.04 (the "easy"
+  levels). These are the **v2.1 numbers** — a 25 % relative cut from v2.0
+  (1.00 / 0.97 / 0.94 / 0.91 / 0.88).
 - **`bandLength(level)`** — how many moves a good level should take:
-  5, 9, 11, 13, 15, 16 by band; every 5th level gets −3.
+  6, 10, 12, 14, 16, 17, 18, 20 by band; every 5th level gets −3.
 - **`playBot(state, rng, mode)`** — plays like a person: sends a troupe whose
   colour matches a front lantern, and when that path is blocked tries another
   troupe instead of giving up. `mode:"any"` is the careless stress bot.
@@ -335,13 +357,16 @@ by searching seeds until the level plays about right.
   5 bot runs each, keep the 3 best, re-measure them with 14 runs and ship
   the winner. Score = `|win−target|·3 + |len−target|/max(4,target) + blocked·0.04`;
   it breaks early once a seed scores below 0.3.
-- **Density** was retuned against the measurements (fill `.45/.46/.48/.48` →
-  `.43/.40/.37/.37` for levels 31+/46+/61+/71+) and **level 61+ uses 3 mats
-  instead of 4** (`levelParams().mats`).
+- **Density** was retuned against the measurements (v2.0 fill
+  `.45/.46/.48/.48` → `.43/.40/.37/.37`; v2.1 fill
+  `.46/.46/.44/.42/.42/.38/.36` for levels 3+/21+/46+/61+/71+/101+/141+) and
+  **every generated level uses 2 mats** (`levelParams().mats`).
 
 Measured with `test/playtest.mjs` (the pure-Node port of legacy
 `playtest.js`; 24 runs per level, the same bot before and after — re-run
 against the v2 engine in Phase 5 with identical numbers):
+
+**The v2.0 tuning record** (before → after that pass):
 
 | Band | Careful win rate (avg / min) | Length (median) | Wasted taps (avg) |
 |---|---|---|---|
@@ -355,6 +380,28 @@ Before the tuning, six late levels (54, 61, 66, 79, 89, 94) fell below a 50 %
 win rate for a careful player and level 94 was **0 % — literally unwinnable**;
 level 61 wasted 9.5 taps per attempt. After it no level drops below 67 % and
 the worst board wastes 1.7 taps.
+
+**The v2.1 difficulty contract** (DIFFICULTY_200_PLAN.md §2): the careful
+bot's win rate over the whole journey must fall by **at least 25 % relative**
+against the v2.0 baseline above. Measured over levels 1–200 with 24 bot
+runs per level:
+
+| Band | v2.0 careful win (avg / min) | v2.1 careful win (avg / min) | Relative change | Median length |
+|---|---|---|---|---|
+| 1–10 | 100% / 100% | 81% / 63% | **−19 %** | 7 → 10 |
+| 11–30 | 100% / 96% | 71% / 33% | **−29 %** | 10 → 12 |
+| 31–50 | 100% / 96% | 69% / 50% | **−31 %** | 12 → 14 |
+| 51–70 | 94% / 67% | 70% / 42% | **−26 %** | 15 → 16 |
+| 71–100 | 91% / 71% | 68% / 42% | **−25 %** | 16 → 17 |
+| 101–140 | — | 62% / 29% | new band | — → 20 |
+| 141–200 | — | 55% / 29% | new band | — → 20 |
+| **whole journey** | **96.1 %** | **64.2 %** | **−33 %** | — |
+
+Every band from 11 up is at least 25 % harder and the journey as a whole is
+33 % harder, so the contract is met. **Band 1–10 is the exception: it fell
+19 %, not 25 %** — levels 1 and 2 are hand-made teaching boards (three mats,
+no sleepers, one river) and are deliberately left gentle. All 200 levels are
+solvable; the playtest exits 1 on any unsolved level.
 
 - **Deterministic seeding** via `mulberry32`; journey seeds derive from
   `level * 1000003 + sub * 7919 + 12345`; nightly uses `dailyNumber()`;
@@ -433,23 +480,21 @@ the catalogue (~460 coins) can be bought.
 | 31–35 | 9 | | 36–40 | 8 |
 | 41–45 | 7 | | 46–50 | 6 |
 | 51–55 | 5 | | 56–60 | 4 |
-| 61–65 | 3 | | 66–70 | 3 |
-| 71–75 | 3 | | 76–80 | 3 |
-| 81–85 | 3 | | 86–90 | 3 |
-| 91–95 | 3 | | 96–100 | 3 |
+| 61–65 | 3 | | 66–200 | 3 |
 
 The first five levels pay the same, and every block of five after that pays
 less than the one before it, until the reward bottoms out at 3 bamboo (a
 strictly falling integer curve cannot go below that and still be worth
-playing).
+playing). The floor is reached at level 61 and holds for the remaining 140
+levels — 28 more blocks of five at 3 bamboo each.
 
 **Lucky levels** — past level 10 a level may pay **10 bamboo extra**. The
 luck is rolled from a deterministic hash of the level number
 (`luckyRoll`), so a level keeps its luck every time it is played and
-restarting cannot re-roll it. `luckyLevels()` walks levels 11–100 and
+restarting cannot re-roll it. `luckyLevels()` walks levels 11–200 and
 never marks two levels less than **five apart**, so a lucky level can never
-appear more than once in any five levels. At the current odds (0.15) ten of
-the ninety levels are lucky.
+appear more than once in any five levels. At the current odds (0.15)
+nineteen of the 190 levels are lucky.
 
 **Half reward** — clearing a level you already cleared pays **half**
 (`Math.floor`). `levelDone(mode, level)` answers "was this cleared
@@ -477,17 +522,19 @@ full reward). The skip is on offer from three places: the journey map
 while the player is standing on the level that blocks the journey.
 
 **Why 50 coins** (the price was reviewed against the economy — see
-`PROGRESS_GATE_PLAN.md` §7). A full playthrough earns 930 bamboo = **93
-coins**, and 105 coins is the most a player can ever hold. At 500 the skip
-was *unreachable* — 5.4 playthroughs, 4.8× the lifetime ceiling. At 50 it
-is affordable from around level 27, costs twice the 25-coin restart, and
-stays a real sacrifice: at most two skips are ever affordable in a
-lifetime. A unit test guards the band.
+`PROGRESS_GATE_PLAN.md` §7). A full 200-level playthrough earns 1320 bamboo =
+**132 coins**, and 144 coins is the most a player can ever hold (132 earned
+plus 12 from the starting bamboo). At 500 the skip was *unreachable* — 3.8
+playthroughs, 3.5× the lifetime ceiling. At 50 it is affordable from around
+level 30, costs twice the 25-coin restart, and stays a real sacrifice: at
+most two skips are ever affordable in a lifetime. A unit test guards the
+band.
 
-**The numbers:** a full 100-level playthrough is worth ~830 bamboo of base
-reward plus ~100 bamboo of luck ≈ **930 bamboo ≈ 93 coins**, against
+**The numbers:** a full 200-level playthrough is worth 1130 bamboo of base
+reward plus 190 bamboo of luck = **1320 bamboo ≈ 132 coins**, against
 ~265 coins under the old flat 25-per-level curve. Buying the whole
-catalogue is now a five-playthrough goal instead of a two-playthrough one.
+catalogue (~460 coins) is now a four-playthrough goal instead of a
+two-playthrough one.
 
 ---
 
@@ -668,7 +715,7 @@ after the player switched sound effects off.
 ## 11. Modes, helpers, shop, settings
 
 - **Journey:** `loadLevel(level, "journey")`. Winning sets
-  `SAVE.unlocked = max(unlocked, level + 1)`. The map shows 10 panels of 10
+  `SAVE.unlocked = max(unlocked, level + 1)`. The map shows 20 panels of 10
   nodes; locked nodes are disabled.
 - **The journey gate.** `SAVE.unlocked` is the **frontier** — the highest
   journey level the player may open — and it only moves forward when a level
@@ -683,10 +730,12 @@ after the player switched sound effects off.
   cleared nodes with their stars and bought-past nodes as *skipped*.
   **Nightly** and **Endless** are not gated: they are separate ladders with
   no level list to skip through.
-- **Nightly:** `loadLevel(dailyNumber(), "nightly")`. Winning once per calendar
+- **Nightly:** `loadLevel(dailyNumber(), "nightly")` — one level drawn from the
+  whole 200-level journey by the calendar hash. Winning once per calendar
   day updates `SAVE.streak`.
 - **Endless:** unlocked at level 21; the start level is
-  `min(100, 21 + ((SAVE.endlessBest || 0) % 80))`.
+  `min(200, 21 + ((SAVE.endlessBest || 0) % 180))` — the endless ladder cycles
+  the journey's levels 21–200.
 - **Only the journey owns the saved position.** `SAVE.current` is where the
   player is in the journey; `persistProgress()` writes it **only** in journey
   mode, so the nightly and the endless can never steal it.
@@ -717,8 +766,8 @@ after the player switched sound effects off.
   - **Two currencies.** Levels pay **bamboo**; the shop takes **coins**. The
     shop's Exchange panel converts at **10 bamboo = 1 coin** (buttons for
     1, 10 and "All"; "All" keeps the remainder under 10 bamboo). Prices are
-    set so the whole catalogue costs ~460 coins while one 100-level
-    playthrough earns only ~265 — you cannot buy everything on the way
+    set so the whole catalogue costs ~460 coins while one 200-level
+    playthrough earns only ~132 — you cannot buy everything on the way
     through, so the shop is a long-term goal.
   - **Every row carries a drawn preview** (`canvas.shopIcon`, 76×58 CSS px at
     device resolution): the helpers get bespoke icons (a mat with a gold **+**,
@@ -763,26 +812,28 @@ runner; browser suites use Playwright (installed outside the project here:
 `NODE_PATH=/tmp/pwrun/node_modules`). The browser scripts honour `GAME_URL`
 (default `http://localhost:8123/`).
 
-### Unit + parity tests — `npm test`
+### Unit + fixture tests — `npm test`
 
 ```bash
 npm test      # node --test test/engine.test.mjs test/layout.test.mjs \
               #   test/phase3-unit.test.mjs test/phase4-unit.test.mjs \
-              #   test/parity.test.mjs
+              #   test/fixture.test.mjs
 ```
 
-**42/42 pass (~12 s):**
+**44/44 pass (~30 s):**
 
 - `test/engine.test.mjs` — 15 tests: legacy self-tests 1–13 ported to the pure
-  engine (100 levels generate/win, determinism, lantern/capacity totals,
-  blocked taps no-op, undo snapshot, stuck logic, removal-only-opens-paths,
-  corrupt save recovery, coin/purchase round trip, malformed save repair,
-  spare mat unstick, bamboo curve, half reward + lucky), plus save/economy
-  fallback cases.
+  engine (a **sample** of the journey — levels 1–20 plus every tenth to 200 —
+  generates and wins, determinism, lantern/capacity totals, blocked taps
+  no-op, undo snapshot, stuck logic, removal-only-opens-paths, corrupt save
+  recovery, coin/purchase round trip, malformed save repair, spare mat
+  unstick, bamboo curve, half reward + lucky), plus save/economy fallback
+  cases. The frozen fixture covers **every** level, so the sample here only
+  keeps the suite fast.
 - `test/layout.test.mjs` — 8 tests: layout fit across stack/rail compositions
   (incl. the 5-mat row), responsive sizing, mat slot grids, hex conversion,
   legacy `DIRS` angle quirks.
-- `test/phase3-unit.test.mjs` — 7 tests: audio synth buses/mute, economy
+- `test/phase3-unit.test.mjs` — 8 tests: audio synth buses/mute, economy
   helpers (`dailyNumber`, `journeyContinueLevel`, `endlessStart`,
   `levelDone`, `starsFor`, `restartCharge`), the journey gate
   (`journeyFrontier`, `levelOpen`), the level skip (`skipStatus`,
@@ -792,12 +843,16 @@ npm test      # node --test test/engine.test.mjs test/layout.test.mjs \
   equip/map model (cleared / skipped / frontier nodes), manifest + SW `CORE`
   coverage (asserts every `src/**/*.js` is precached and `VERSION` matches
   `lantern-tumble-v2-\d+`), PWA plumbing with a fake env.
-- `test/parity.test.mjs` — 4 tests against `test/fixtures/legacy-levels.json`
-  (100 levels): fixture covers 1–100; v2 `findLevel` produces byte-identical
+- `test/fixture.test.mjs` — 5 tests against `test/fixtures/boards.json`
+  (200 levels): the fixture covers 1–200; `findLevel` produces byte-identical
   state and solution (`stateSha256`, `solutionSha256`, `solutionLength`);
   every stored solution replays to a win; river lantern totals equal mat
-  capacities. The fixture was captured from the legacy `index.html` before it
-  was removed, so parity is frozen forever without needing the legacy file.
+  capacities; and the **difficulty contract** holds (band targets
+  0.73/0.70/0.66/0.62, two mats from level 3, ten colours from 141).
+  **Legacy parity is over**: the v2.1 rebalance deliberately changed the
+  generator, so the frozen snapshot is now the *v2.1* boards instead of the
+  legacy ones. The legacy fixture stays in the git history; regenerate the
+  current one with `node test/make-fixture.mjs` after any generator change.
 
 ### Browser suites
 
@@ -812,11 +867,11 @@ Then, with Playwright available (`NODE_PATH=/tmp/pwrun/node_modules` here):
 ```bash
 node test/smoke.cjs       # 15/15  boot, Phaser 4.3 WebGL, worker, level 1, layers, HUD, resize
 node test/phase1.cjs      # 69/69  renderer, input, previews, dialogs, DPR2, phone, cosmetics, complex levels
-node test/phase2.cjs      # 49/49  motion/FX director, reveals/gates, win cascade, reduced motion, resize
+node test/phase2.cjs      # 50/50  motion/FX director, reveals/gates, win cascade, reduced motion, resize
 node test/phase3.cjs      # 64/64  helpers, hint, tooltips, modes, restart, autosave, audio
 node test/phase4.cjs      # 106/106 title, map, shop, settings, dialogs, custom panda, PWA/offline, phone, journey gate + level skip
 node test/phase5.cjs      # 43/43  perf budget + a11y audit (see below)
-node test/e2e.cjs         # 56/56  full port of legacy playwright-e2e.js (see below)
+node test/e2e.cjs         # 57/57  full port of legacy playwright-e2e.js (see below)
 node test/nightly.cjs     # 17/17  plays tonight's nightly to a win by tapping (see below)
 node test/persist.cjs     # 3/3    reload persistence, blocked-localStorage mirror, clear reset
 node test/mobile.cjs      # 20/20  iPhone 13 + 360×640 touch suite (see below)
@@ -911,16 +966,16 @@ land in `/tmp/v2-phase5-mobile*.png`.
 Pure-Node port of legacy `playtest.js` (no browser; imports the v2 engine):
 `findLevel`, `applyMove`, `movableIds`, `cloneState`, `mulberry32` and the
 same bot algorithm, band targets, output table and bands. It also validates
-that all 100 stored solutions replay to a win and exits 1 on any unsolved
+that all 200 stored solutions replay to a win and exits 1 on any unsolved
 level.
 
 ```bash
-node test/playtest.mjs [fromLevel] [toLevel] [runs]   # default 1 100 24
+node test/playtest.mjs [fromLevel] [toLevel] [runs]   # default 1 200 24
 ```
 
-Full run: **solvable 100/100**; band table matches §6: 1–10 median length 7,
-careful 100/100, careless 98; 11–30 median 10, 100/96, 98; 31–50 12, 100/96,
-84; 51–70 15, 94/67, 66, taps 0.26; 71–100 16, 91/71, 59, taps 0.47.
+Full run: **solvable 200/200**; the band table matches §6 — every band from
+level 11 up is at least 25 % harder than v2.0 and the journey as a whole is
+33 % harder.
 
 ### Physical iPhone test — 2027-01-01
 
@@ -1145,9 +1200,9 @@ These four were live bugs reported from play:
 2. **The misty-reveal threshold is `> 4`** and now lives in one place (`src/engine/generator.js`); the renderer no longer duplicates it.
 3. **Phaser 4 camera-wide external filters** (`cameras.main.filters.external.*`) blank the scene under headless Chromium + SwiftShader. Avoid them; use drawn overlays and per-object effects (object-level internal glow works).
 4. **`endlessBest` semantics:** `winNext` in endless goes to `G.level + 1` regardless of best; the boot formula is a restart heuristic, not a true "continue". The endless run is not resumable at all — only the journey writes `SAVE.current` (§11), so leaving an endless run and coming back drops you on the journey.
-5. **Service worker versioning:** bump `VERSION` in `sw.js` whenever any shipped runtime file changes, or returning players get the stale cache. Current: `lantern-tumble-v2-4`. `test/phase4-unit.test.mjs` enforces the `lantern-tumble-v2-\d+` pattern and that every `src/**/*.js` is in `CORE`; `test/sw-update.cjs` exercises the update button.
+5. **Service worker versioning:** bump `VERSION` in `sw.js` whenever any shipped runtime file changes, or returning players get the stale cache. Current: `lantern-tumble-v2-5`. `test/phase4-unit.test.mjs` enforces the `lantern-tumble-v2-\d+` pattern and that every `src/**/*.js` is in `CORE`; `test/sw-update.cjs` exercises the update button.
 6. **No CI.** Verification is manual: `npm test` plus the browser suites and playtest in §12. Playwright is installed outside the repo here (`NODE_PATH=/tmp/pwrun/node_modules`); browser suites accept `GAME_URL` (default `http://localhost:8123/`).
-7. **The generator is playtest-tuned, but the targets are hand-picked.** `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `node test/playtest.mjs 1 100 24` after changing them and compare the band table. The careful bot models a *good* player; the careless bot (still winning ~59 % of late levels) is a stress metric, not a target. **Any change to generator RNG call order breaks the frozen legacy parity fixture** (`test/parity.test.mjs`) — raise it as a deliberate, save-compatible decision.
+7. **The generator is playtest-tuned, but the targets are hand-picked.** `bandTarget` / `bandLength` (§6) are chosen by feel — re-run `node test/playtest.mjs 1 100 24` after changing them and compare the band table. The careful bot models a *good* player; the careless bot (still winning ~59 % of late levels) is a stress metric, not a target. **Any change to generator RNG call order breaks the frozen board fixture** (`test/fixture.test.mjs`) — raise it as a deliberate, save-compatible decision and regenerate it with `node test/make-fixture.mjs`.
 8. **Headless performance numbers are synthetic.** Under SwiftShader the browser renders ~10 fps; `test/phase5.cjs` therefore measures JS proxies (bundle gzip, genMs, rebuild, preview sync, synthetic pointer→animation-start latency, DPR cap) rather than claiming real 60 fps. The physical-device 60 fps check is done (iPhone: 60.1 fps avg on level 70, p95 17 ms, 0 frames > 33 ms during moves — §12/§16); re-run it on new hardware when available.
 9. **Real-device install/offline check done (2027-01-01).** A physical iPhone over trusted HTTPS installed the standalone PWA, booted from the service-worker cache in Airplane Mode, loaded/played level 70 offline (7 moves, worker active) and flushed queued reports on reconnect (§12/§16). Repeat the §16 checklist for new devices/hosts; the automated suites cover the logic headlessly.
 
@@ -1196,20 +1251,20 @@ Add markup to `index.html` with stable IDs, wire it in `src/main.js` / `src/ui/s
 
 ## 16. Release checklist
 
-- [x] `npm test` — 42/42 node tests pass (~12 s), incl. 100/100 frozen legacy parity.
+- [x] `npm test` — 44/44 node tests pass (~30 s), incl. the 200-level frozen board fixture.
 - [x] `node test/smoke.cjs` — 15/15.
 - [x] `node test/phase1.cjs` — 69/69.
-- [x] `node test/phase2.cjs` — 49/49.
+- [x] `node test/phase2.cjs` — 50/50.
 - [x] `node test/phase3.cjs` — 64/64.
 - [x] `node test/phase4.cjs` — 106/106.
 - [x] `node test/phase5.cjs` — 43/43 perf + a11y audit (initial transfer 513.0 KB gzip ≤ 600 KB; worst contrast 6.32:1; touch targets ≥ 44 px).
-- [x] `node test/e2e.cjs` — 56/56, no page errors.
+- [x] `node test/e2e.cjs` — 57/57, no page errors.
 - [x] `node test/nightly.cjs` — 17/17, no page errors (nightly won by tapping).
 - [x] `node test/persist.cjs` — 3/3, no page errors.
 - [x] `node test/mobile.cjs` — 20/20 on iPhone 13 and 360×640 profiles, no page errors.
 - [x] `node test/sw-update.cjs` — 9/9 on a temp runtime copy.
-- [x] `node test/playtest.mjs` — 100/100 solvable; band table in §6 matches.
-- [x] `v2/` promoted to repo root; legacy files removed; `sw.js` `VERSION` = `lantern-tumble-v2-1`; every `src/**/*.js` in `CORE`.
+- [x] `node test/playtest.mjs` — 200/200 solvable; band table in §6 matches.
+- [x] `v2/` promoted to repo root; legacy files removed; `sw.js` `VERSION` = `lantern-tumble-v2-5`; every `src/**/*.js` in `CORE`.
 - [x] README, HANDOFF, RECODE_PLAN updated for v2.
 - [x] `download*.png`, `patch.py` — **kept on purpose**, do not delete.
 - [x] Real-device check (2027-01-01) — physical iPhone (iOS 18.7, 430×932 pt, DPR 3, Apple GPU, 4 cores) over trusted HTTPS (Tailscale cert; temporary instrumented copy of commit `12bab7e`): installed PWA launched standalone (`navigator.standalone=true`), offline Airplane-Mode launch from the SW cache with level 70 loaded/played offline (7 moves, `worker=true`, WebGL), queued reports flushed on reconnect; **60.1 fps avg** on level 70 both idle and during moves (p95 17 ms, 0 frames > 33 ms in moves), Phaser `actualFps` 60.9–61.0 (details in §12).

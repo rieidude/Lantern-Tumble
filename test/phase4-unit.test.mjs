@@ -186,10 +186,10 @@ test("baseline ownership normalization keeps starter items owned", () => {
   ensureBaselineOwned(null); // no throw
 });
 
-test("map model: 10 places × 10 levels with unlock/current/stars/locked states", () => {
+test("map model: 20 places × 10 levels with unlock/current/stars/locked states", () => {
   const save = fixture({ unlocked: 5, stars: { 1: 3, 2: 1 }, current: { mode: "journey", level: 3, moves: [] } });
   const model = mapModel(save);
-  assert.equal(model.length, 10);
+  assert.equal(model.length, 20);
   assert.deepEqual(model.map((p) => p.place), PLACES);
   let total = 0, open = 0, locked = 0, current = 0;
   model.forEach((panel, pi) => {
@@ -206,20 +206,22 @@ test("map model: 10 places × 10 levels with unlock/current/stars/locked states"
       if (node.locked) locked++; else open++;
     });
   });
-  assert.equal(total, 100);
+  assert.equal(total, 200);
   assert.equal(open, 5);
-  assert.equal(locked, 95);
+  assert.equal(locked, 195);
   assert.equal(current, 1);
 
   // clamping and non-journey current
   assert.equal(mapModel({ unlocked: 0 }).flatMap((p) => p.nodes).filter((n) => n.unlocked).length, 1);
-  assert.equal(mapModel({ unlocked: 200 }).flatMap((p) => p.nodes).filter((n) => n.unlocked).length, 100);
+  assert.equal(mapModel({ unlocked: 200 }).flatMap((p) => p.nodes).filter((n) => n.unlocked).length, 200);
+  assert.equal(mapModel({ unlocked: 5000 }).flatMap((p) => p.nodes).filter((n) => n.unlocked).length, 200);
   assert.equal(mapModel({}).flatMap((p) => p.nodes).filter((n) => n.current).length, 0);
   const nightly = mapModel({ unlocked: 3, current: { mode: "nightly", level: 2, moves: [] } });
   assert.equal(nightly.flatMap((p) => p.nodes).filter((n) => n.current).length, 0);
   const none = mapModel(null);
-  assert.equal(none.length, 10);
+  assert.equal(none.length, 20);
   assert.equal(none[0].nodes[0].unlocked, true);
+  assert.equal(none[19].nodes[9].level, 200);
 });
 
 test("map model: cleared, skipped and frontier levels are told apart", () => {

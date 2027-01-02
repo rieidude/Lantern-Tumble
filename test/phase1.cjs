@@ -186,13 +186,13 @@ async function scenarioA(browser) {
   check("A: canvas backing store is DPR2 (2200x1520) and CSS size 1100x760",
     probe.cw === 2200 && probe.ch === 1520 && probe.cssW === 1100 && probe.cssH === 760,
     JSON.stringify(probe));
-  check("A: scene world scales by DPR and builds 11 layers + 4 troupes + 4 mats",
+  check("A: scene world scales by DPR and builds 11 layers + 4 troupes + 3 mats",
     probe.W === 1100 && probe.H === 760 && probe.dpr === 2 && probe.worldScale === 2 && probe.R > 7 &&
-      probe.layers === 11 && probe.views.troupes === 4 && probe.views.mats === 4 && probe.textures === true,
+      probe.layers === 11 && probe.views.troupes === 4 && probe.views.mats === 3 && probe.textures === true,
     JSON.stringify(probe));
   check("A: initial HUD values",
     base.hud.level === "Level 1" && base.hud.place === "Bamboo Hollow" && base.hud.left === "10" &&
-      base.hud.mats === "4" && base.hud.moves === "0" && base.hud.undoDisabled === true,
+      base.hud.mats === "3" && base.hud.moves === "0" && base.hud.undoDisabled === true,
     JSON.stringify(base.hud));
 
   const hoverId = base.solution[0];
@@ -234,7 +234,7 @@ async function scenarioA(browser) {
   check("A: resize to 900x680 rebuilds canvas, scene and layout at DPR2",
     resized.cw === 1800 && resized.ch === 1360 && resized.cssW === 900 && resized.cssH === 680 &&
       resized.W === 900 && resized.H === 680 && resized.dpr === 2 && resized.worldScale === 2 &&
-      resized.R > 7 && resized.R < probe.R && resized.troupes === 4 && resized.mats === 4 &&
+      resized.R > 7 && resized.R < probe.R && resized.troupes === 4 && resized.mats === 3 &&
       resized.hudH > 0 && resized.dockH > 0,
     JSON.stringify(resized));
   await page.screenshot({ path: SHOTS + "/01-desktop-dpr2-resized.png" });
@@ -259,10 +259,10 @@ async function scenarioB(browser) {
   const startJson = await snapshot(page);
   const sol = start.solution;
   check("B: level 1 initial state + HUD",
-    start.level === 1 && start.moves === 0 && start.left === 10 && start.troupes === 4 && start.freeMats === 4 &&
+    start.level === 1 && start.moves === 0 && start.left === 10 && start.troupes === 4 && start.freeMats === 3 &&
       start.undo === 0 && start.status === "playing" && start.url === "?level=1" &&
       start.hud.level === "Level 1" && start.hud.place === "Bamboo Hollow" && start.hud.left === "10" &&
-      start.hud.mats === "4" && start.hud.moves === "0" && start.hud.undoDisabled === true && start.hud.restartDisabled === false,
+      start.hud.mats === "3" && start.hud.moves === "0" && start.hud.undoDisabled === true && start.hud.restartDisabled === false,
     JSON.stringify(start.hud));
   check("B: level 1 solution is [1,3,2,4]", Array.isArray(sol) && sol.join(",") === "1,3,2,4", JSON.stringify(sol));
 
@@ -437,10 +437,10 @@ async function scenarioB(browser) {
   const saved2 = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), SAVE_KEY);
   check("B: Next level loads level 2 cleanly",
     s.level === 2 && s.moves === 0 && s.status === "playing" && s.troupes === 6 && s.left === 16 &&
-      s.cols === 5 && s.rows === 5 && s.viewTroupes === 6 && s.viewMats === 4 && s.undo === 0 &&
+      s.cols === 5 && s.rows === 5 && s.viewTroupes === 6 && s.viewMats === 3 && s.undo === 0 &&
       s.winHidden === true && s.loadingHidden === true && s.url === "?level=2" &&
       s.hud.level === "Level 2" && s.hud.place === "Bamboo Hollow" && s.hud.left === "16" &&
-      s.hud.mats === "4" && s.hud.moves === "0",
+      s.hud.mats === "3" && s.hud.moves === "0",
     JSON.stringify({ level: s.level, hist: s.history, left: s.left, troupes: s.troupes, hud: s.hud, url: s.url }));
   check("B: save current level follows Next level", !!saved2 && saved2.current && saved2.current.level === 2, JSON.stringify(saved2 && saved2.current));
   await page.screenshot({ path: SHOTS + "/04-flow-level2.png" });
@@ -638,7 +638,7 @@ async function scenarioF(browser) {
     probe.keys.length >= 2 && probe.keys.every(([, ok]) => ok),
     JSON.stringify(probe.keys));
   check("F: views match the board",
-    probe.viewTroupes === probe.troupes && probe.mats === 4 && probe.troupes > 0,
+    probe.viewTroupes === probe.troupes && probe.mats === 2 && probe.troupes > 0,
     JSON.stringify({ vt: probe.viewTroupes, t: probe.troupes, m: probe.mats }));
   const shot = await page.screenshot({ path: SHOTS + "/08-cosmetics.png" });
   check("F: cosmetics screenshot non-trivial", shot.length > 20000, shot.length);
@@ -661,10 +661,10 @@ async function scenarioG(browser) {
       solution: s.solution ? s.solution.slice() : null,
     };
   });
-  check("G: level 31 board renders 11 troupes, 3 rocks, 1 gate, 2 sleepers, 40 lanterns",
-    errors.length === 0 && probe.level === 31 && probe.troupes === 11 && probe.rocks === 3 &&
+  check("G: level 31 board renders 16 troupes, 3 rocks, 1 gate, 2 sleepers, 42 lanterns",
+    errors.length === 0 && probe.level === 31 && probe.troupes === 16 && probe.rocks === 3 &&
       probe.gates === 1 && probe.sleepy.length === 2 && probe.viewRocks === 3 && probe.viewGates === 1 &&
-      probe.viewTroupes === 11 && probe.left === 40 && Array.isArray(probe.solution) && probe.solution.length > 0,
+      probe.viewTroupes === 16 && probe.left === 42 && Array.isArray(probe.solution) && probe.solution.length > 0,
     JSON.stringify(probe));
   const sleepId = probe.sleepy[0];
   await clickHead(page, sleepId);
@@ -704,12 +704,12 @@ async function scenarioH(browser) {
       sleepers: st.troupes.filter(t => t.sleepy).length,
     };
   });
-  check("H: level 70 board renders twin rivers + 3 mats at 8x11",
+  check("H: level 70 board renders twin rivers + 2 mats at 8x11",
     errors.length === 0 && probe.level === 70 && probe.cols === 8 && probe.rows === 11 &&
-      probe.troupes === 11 && probe.left === 44 && probe.mats === 3 && probe.rivers === 2 &&
-      probe.fronts === 2 && probe.viewTroupes === 11 && probe.viewMats === 3 &&
+      probe.troupes === 13 && probe.left === 46 && probe.mats === 2 && probe.rivers === 2 &&
+      probe.fronts === 2 && probe.viewTroupes === 13 && probe.viewMats === 2 &&
       probe.viewRocks === 3 && probe.viewGates === 1 &&
-      probe.R > 7 && probe.sleepers === 1,
+      probe.R > 7 && probe.sleepers === 2,
     JSON.stringify(probe));
   const shot = await page.screenshot({ path: SHOTS + "/10-level70.png" });
   check("H: level 70 screenshot non-trivial", shot.length > 20000, shot.length);

@@ -201,7 +201,7 @@ async function scenarioB(browser) {
     s.lastMove && s.lastMove.pops === 2 && s.lastMove.pips === 2 && s.counts.pipPops === 4,
     JSON.stringify({ lastMove: s.lastMove, pipPops: s.counts.pipPops }));
   check("B: post-move views and river lane match the new board state",
-    s.viewTroupes === s.troupes && s.viewMats === 4 && s.troupes === 3 &&
+    s.viewTroupes === s.troupes && s.viewMats === 3 && s.troupes === 3 &&
       s.lanes.length === 1 && s.lanes[0].q === 8 && s.lanes[0].imgs === 5 &&
       s.lanes[0].entry === s.lanes[0].front && s.riverFronts[0] === s.lanes[0].front,
     JSON.stringify({ troupes: s.troupes, vt: s.viewTroupes, lanes: s.lanes }));
@@ -221,15 +221,39 @@ async function scenarioC(browser) {
     save: makeSave({ settings: { reduced: false }, current: { mode: "journey", level: 31, moves: [] } }),
   });
   const boot = await stateSnapshot(page);
-  check("C: level 31 boots with 2 sleepers, 1 closed gate, 11 troupes",
-    errors.length === 0 && boot.troupes === 11 && boot.sleepy.join(",") === "5,8" &&
-      boot.gates.length === 1 && boot.gates[0].open === false &&
+  /* The board facts come from the game itself and from a simulation of the
+     solution with the engine, so a generator retune cannot invalidate this
+     scenario (DIFFICULTY_200_PLAN.md §6). */
+  const facts = await page.evaluate(async () => {
+    const eng = await import(location.origin + "/src/engine/index.js");
+    const st = window.__session.state;
+    const blocked = st.troupes.filter((t) => eng.blockedReason(st, t) && !t.sleepy).map((t) => t.id);
+    const sleepy = st.troupes.filter((t) => t.sleepy).map((t) => t.id);
+    let sim = eng.cloneState(st);
+    const steps = [];
+    for (const id of window.__session.solution.slice(0, 3)) {
+      const res = eng.applyMove(sim, id);
+      sim = res.state;
+      const c = (t) => res.events.filter((e) => e.type === t).length;
+      steps.push({
+        id, pops: c("collect"), reveals: c("reveal"), departures: c("depart"), gates: c("gateOpen"),
+        left: sim.rivers.reduce((a, l) => a + l.length, 0),
+        sleepy: sim.troupes.filter((t) => t.sleepy).map((t) => t.id),
+      });
+    }
+    return { blocked, sleepy, steps, solution: window.__session.solution.slice(), troupes: st.troupes.length };
+  });
+  check("C: level 31 boots with 2 sleepers, 1 closed gate and a full troupe count",
+    errors.length === 0 && boot.troupes === facts.troupes && boot.sleepy.join(",") === facts.sleepy.join(",") &&
+      boot.sleepy.length === 2 && boot.gates.length === 1 && boot.gates[0].open === false &&
       boot.viewGates.length === 1 && boot.viewGates[0].textVisible === true && boot.reduced === false,
     JSON.stringify({ troupes: boot.troupes, sleepy: boot.sleepy, gates: boot.gates, vg: boot.viewGates }));
 
-  // blocked reject (troupe 4 is blocked by its own facing step on the initial board)
-  await clickHead(page, 4);
-  await page.waitForFunction(() => window.__scene.lastReject && window.__scene.lastReject.reason === "blocked", null, { timeout: 10000 });
+  // blocked reject (a troupe whose own facing step is blocked on this board)
+  const blockedId = facts.blocked[0];
+  await clickHead(page, blockedId);
+  await page.waitForFunction((id) => window.__scene.lastReject && window.__scene.lastReject.reason === "blocked" &&
+    window.__scene.lastReject.troupeId === id, blockedId, { timeout: 10000 });
   let rej = await page.evaluate(() => {
     const sc = window.__scene, m = sc.motion, se = window.__session;
     return {
@@ -238,13 +262,15 @@ async function scenarioC(browser) {
     };
   });
   check("C: blocked tap bumps without moving and spawns blocker FX",
-    rej.reason === "blocked" && rej.troupeId === 4 && rej.moves === 0 && rej.busy === false &&
+    rej.reason === "blocked" && rej.troupeId === blockedId && rej.moves === 0 && rej.busy === false &&
       rej.bumps === 1 && rej.fxKids > 6 && rej.tweens > 0,
     JSON.stringify(rej));
 
-  // sleepy reject (troupe 5 is asleep)
-  await clickHead(page, 5);
-  await page.waitForFunction(() => window.__scene.lastReject && window.__scene.lastReject.reason === "sleepy", null, { timeout: 10000 });
+  // sleepy reject (a sleeping troupe)
+  const sleepyId = facts.sleepy[0];
+  await clickHead(page, sleepyId);
+  await page.waitForFunction((id) => window.__scene.lastReject && window.__scene.lastReject.reason === "sleepy" &&
+    window.__scene.lastReject.troupeId === id, sleepyId, { timeout: 10000 });
   rej = await page.evaluate(() => {
     const sc = window.__scene, m = sc.motion, se = window.__session;
     return {
@@ -254,9 +280,9 @@ async function scenarioC(browser) {
     };
   });
   check("C: sleepy tap plays the z-z-z shake and keeps the sleeper asleep",
-    rej.reason === "sleepy" && rej.troupeId === 5 && rej.moves === 0 && rej.busy === false &&
+    rej.reason === "sleepy" && rej.troupeId === sleepyId && rej.moves === 0 && rej.busy === false &&
       rej.bumps === 2 && rej.fxKids > 6 && rej.tweens > 0 &&
-      rej.ev.join(",") === "sleepy" && rej.sleepy.join(",") === "5,8",
+      rej.ev.join(",") === "sleepy" && rej.sleepy.join(",") === facts.sleepy.join(","),
     JSON.stringify(rej));
 
   // synthetic noMat reject exercises the mat-ring pulse path without a real board trap
@@ -274,34 +300,37 @@ async function scenarioC(browser) {
     JSON.stringify(noMat));
   await page.waitForFunction(() => window.__scene.layers.fx.list.length === 6, null, { timeout: 45000 }).catch(() => {});
 
-  // step 1 (troupe 6) reveals both sleepers and collects 6 lanterns
+  // step 1 (the first solution move) reveals the sleeper next to it
+  const step1 = facts.steps[0];
   let t0 = Date.now();
-  await page.evaluate(() => window.__session.tryMove(6));
+  await page.evaluate((id) => window.__session.tryMove(id), step1.id);
   await waitIdle(page, 120000);
   let s = await stateSnapshot(page);
   const step1Wall = Date.now() - t0;
-  check("C: step 1 spins through reveal x2 + 6 pops + 1 departure",
-    s.moves === 1 && s.hist.join(",") === "6" && s.left === 34 &&
-      s.counts.hops === 2 && s.counts.lands === 1 && s.counts.reveals === 2 &&
-      s.counts.pops === 6 && s.counts.departures === 1 &&
-      s.lastMove && s.lastMove.events.filter(t => t === "reveal").length === 2,
+  check("C: step 1 spins through its reveal + pops + departure",
+    s.moves === 1 && s.hist.join(",") === String(step1.id) && s.left === step1.left &&
+      s.counts.hops > 0 && s.counts.lands === 1 && s.counts.reveals === step1.reveals &&
+      s.counts.pops === step1.pops && s.counts.departures === step1.departures &&
+      s.lastMove && s.lastMove.events.filter(t => t === "reveal").length === step1.reveals,
     JSON.stringify({ wall: step1Wall, counts: s.counts, left: s.left, ev: s.lastMove && s.lastMove.events }));
-  check("C: both sleepers are awake in state and in the rebuilt views",
-    s.sleepy.length === 0 && s.viewTroupes === s.troupes && s.troupes === 10 &&
-      s.lanes[0].q === 34 && s.lanes[0].imgs === 5,
+  check("C: the revealed sleeper is awake in state and in the rebuilt views",
+    s.sleepy.length === step1.sleepy.length && s.viewTroupes === s.troupes && s.troupes === facts.troupes - 1 &&
+      s.lanes[0].q === step1.left && s.lanes[0].imgs === 5,
     JSON.stringify({ sleepy: s.sleepy, troupes: s.troupes, vt: s.viewTroupes, lane: s.lanes[0] }));
 
-  // step 2 (troupe 8, now awake) then step 3 (troupe 10) opens the gate
-  await page.evaluate(() => window.__session.tryMove(8));
+  // step 2 and step 3 (the next two solution moves - the third opens the gate)
+  const step2 = facts.steps[1], step3 = facts.steps[2];
+  await page.evaluate((id) => window.__session.tryMove(id), step2.id);
   await waitIdle(page, 120000);
-  await page.evaluate(() => window.__session.tryMove(10));
+  await page.evaluate((id) => window.__session.tryMove(id), step3.id);
   await waitIdle(page, 120000);
   s = await stateSnapshot(page);
+  const sum = (k) => facts.steps.reduce((a, p) => a + p[k], 0);
   check("C: step 3 opens the gate and updates gate view + counter",
-    s.moves === 3 && s.hist.join(",") === "6,8,10" && s.status === "playing" && s.left === 28 &&
-      s.counts.gates === 1 && s.counts.reveals === 2 && s.counts.pops === 12 && s.counts.departures === 3 &&
+    s.moves === 3 && s.hist.join(",") === facts.steps.map((p) => p.id).join(",") && s.status === "playing" && s.left === step3.left &&
+      s.counts.gates === sum("gates") && s.counts.reveals === sum("reveals") && s.counts.pops === sum("pops") && s.counts.departures === sum("departures") &&
       s.gates[0].open === true && s.viewGates[0].open === true && s.viewGates[0].textVisible === false &&
-      s.lanes[0].q === 28 && s.lanes[0].imgs === 5 && s.lanes[0].entry === s.lanes[0].front,
+      s.lanes[0].q === step3.left && s.lanes[0].imgs === 5 && s.lanes[0].entry === s.lanes[0].front,
     JSON.stringify({ moves: s.moves, counts: s.counts, gates: s.gates, vg: s.viewGates, lane: s.lanes[0] }));
   const shot = await page.screenshot({ path: SHOTS + "/02-l31-reveal-gate.png" });
   check("C: level 31 post-reveal/gate screenshot non-trivial", shot.length > 25000, shot.length);
@@ -381,8 +410,8 @@ async function scenarioD(browser) {
   });
   check("D: cascade ends after its full schedule and cleans every transient FX sprite",
     after.active === false && after.lastCascade &&
-      after.lastCascade.rings === 38 && after.lastCascade.bursts === 9 && after.lastCascade.stars === 300 &&
-      after.counts.winRings === 38 && after.counts.winBursts === 9 && after.counts.winStars === 300 &&
+      after.lastCascade.rings === 36 && after.lastCascade.bursts === 9 && after.lastCascade.stars === 289 &&
+      after.counts.winRings === 36 && after.counts.winBursts === 9 && after.counts.winStars === 289 &&
       after.fxKids === 6 && after.ambientKids === 2 && after.tweens === 0 && after.winHidden === false,
     JSON.stringify(after));
   check("D: zero page/console errors", errors.length === 0, errors.join(" | "));
@@ -430,9 +459,9 @@ async function scenarioE(browser) {
   // resync by restarting the level (rebuilds lanes from the unchanged state)
   await page.evaluate(() => window.__session.restart());
   await page.waitForFunction(() => window.__session.moves === 0 && !window.__session.animBusy &&
-    window.__scene.riverLanes[0].queue.length === 40, null, { timeout: 15000 });
+    window.__scene.riverLanes[0].queue.length === 42, null, { timeout: 15000 });
   s = await stateSnapshot(page);
-  check("E: restart rebuilds the lane queue from state", s.lanes[0].q === 40 && s.lanes[0].imgs === 5, JSON.stringify(s.lanes));
+  check("E: restart rebuilds the lane queue from state", s.lanes[0].q === 42 && s.lanes[0].imgs === 5, JSON.stringify(s.lanes));
 
   // first reduced move via mouse click, with a resize while the move is animating
   const sol = await page.evaluate(() => window.__session.solution.slice());
@@ -448,10 +477,10 @@ async function scenarioE(browser) {
   await waitIdle(page, 60000);
   s = await stateSnapshot(page);
   check("E: reduced move completes, reveals sleepers, skips transient FX and applies the deferred resize",
-    s.moves === 1 && s.hist.join(",") === String(sol[0]) && s.left === 34 && s.reduced === true &&
-      s.counts.moves === 1 && s.counts.hops === 0 && s.counts.lands === 1 && s.counts.pops === 6 &&
-      s.counts.departures === 1 && s.counts.reveals === 2 && s.counts.pipPops === 0 &&
-      s.W === 760 && s.H === 540 && s.layoutW === 760 && s.viewTroupes === s.troupes && s.troupes === 10 &&
+    s.moves === 1 && s.hist.join(",") === String(sol[0]) && s.left === 40 && s.reduced === true &&
+      s.counts.moves === 1 && s.counts.hops === 0 && s.counts.lands === 1 && s.counts.pops === 2 &&
+      s.counts.departures === 1 && s.counts.reveals === 1 && s.counts.pipPops === 0 &&
+      s.W === 760 && s.H === 540 && s.layoutW === 760 && s.viewTroupes === s.troupes && s.troupes === 15 &&
       s.fxKids === 5 && s.ambientKids === 0 && s.tweens === 0,
     JSON.stringify({ W: s.W, H: s.H, counts: s.counts, fx: s.fxKids, amb: s.ambientKids, tweens: s.tweens, troupes: s.troupes, vt: s.viewTroupes }));
 
@@ -471,9 +500,9 @@ async function scenarioE(browser) {
     };
   });
   check("E: reduced win skips the cascade entirely while keeping dialog and counters",
-    end.status === "win" && end.moves === 11 && end.left === 0 && end.winHidden === false &&
-      end.counts.moves === 11 && end.counts.hops === 0 && end.counts.lands === 11 &&
-      end.counts.pops === 40 && end.counts.departures === 11 && end.counts.reveals === 2 &&
+    end.status === "win" && end.moves === 16 && end.left === 0 && end.winHidden === false &&
+      end.counts.moves === 16 && end.counts.hops === 0 && end.counts.lands === 16 &&
+      end.counts.pops === 42 && end.counts.departures === 16 && end.counts.reveals === 2 &&
       end.counts.gates === 1 && end.counts.bumps === 0 && end.counts.pipPops === 0 &&
       end.counts.winCascades === 1 && end.counts.winBursts === 0 && end.counts.winRings === 0 &&
       end.counts.winStars === 0 && end.winCascade === false && end.lastCascade === null &&
@@ -492,11 +521,32 @@ async function scenarioF(browser) {
     save: makeSave({ settings: { reduced: false }, current: { mode: "journey", level: 70, moves: [] } }),
   });
   let s = await stateSnapshot(page);
-  check("F: level 70 builds two 22-lantern lanes with 5 visible each",
+  /* Board facts from the game and from an engine simulation of the solution,
+     so a generator retune cannot invalidate this scenario. */
+  const facts = await page.evaluate(async () => {
+    const eng = await import(location.origin + "/src/engine/index.js");
+    const st = window.__session.state;
+    let sim = eng.cloneState(st);
+    const steps = [];
+    for (const id of window.__session.solution.slice(0, 4)) {
+      const res = eng.applyMove(sim, id);
+      sim = res.state;
+      const c = (t) => res.events.filter((e) => e.type === t).length;
+      steps.push({
+        id, pops: c("collect"), reveals: c("reveal"), departures: c("depart"), gates: c("gateOpen"),
+        left: sim.rivers.reduce((a, l) => a + l.length, 0),
+        lanes: sim.rivers.map((l) => l.length),
+        sleepy: sim.troupes.filter((t) => t.sleepy).map((t) => t.id),
+      });
+    }
+    return { steps, sleepy: st.troupes.filter((t) => t.sleepy).map((t) => t.id), lanes: st.rivers.map((l) => l.length) };
+  });
+  const sum = (k, n) => facts.steps.slice(0, n).reduce((a, p) => a + p[k], 0);
+  check("F: level 70 builds two twin lanes of 23 lanterns each with 5 visible",
     errors.length === 0 && s.lanes.length === 2 &&
-      s.lanes.every(l => l.q === 22 && l.imgs === 5 && l.entry === l.front && l.entryImg === true) &&
+      s.lanes.every((l, i) => l.q === facts.lanes[i] && l.imgs === 5 && l.entry === l.front && l.entryImg === true) &&
       s.lanes[0].fx !== s.lanes[1].fx &&
-      s.riverFronts.length === 2 && s.sleepy.join(",") === "9",
+      s.riverFronts.length === 2 && s.sleepy.length === 2,
     JSON.stringify({ lanes: s.lanes, fronts: s.riverFronts, sleepy: s.sleepy }));
 
   // direct unreduced popLane on lane 1 spawns pop FX + slide tweens, then restart resyncs
@@ -518,31 +568,39 @@ async function scenarioF(browser) {
       direct.after.entryImg === true && direct.fxKids > 6 && direct.tweens > 0,
     JSON.stringify({ before: direct.before, after: direct.after, fxKids: direct.fxKids, tweens: direct.tweens }));
   await page.evaluate(() => window.__session.restart());
-  await page.waitForFunction(() => window.__session.moves === 0 && !window.__session.animBusy &&
-    window.__scene.riverLanes.length === 2 && window.__scene.riverLanes[1].queue.length === 22, null, { timeout: 15000 });
+  await page.waitForFunction((n) => window.__session.moves === 0 && !window.__session.animBusy &&
+    window.__scene.riverLanes.length === 2 && window.__scene.riverLanes[1].queue.length === n, facts.lanes[1], { timeout: 15000 });
 
-  // step 1: troupe 10 wakes sleeper 9 and pops 6 purple lanterns across the twin lanes
-  await page.evaluate(() => window.__session.tryMove(10));
+  // step 1: the first solution move pops its lanterns across the twin lanes
+  const step1 = facts.steps[0];
+  await page.evaluate((id) => window.__session.tryMove(id), step1.id);
   await waitIdle(page, 120000);
   s = await stateSnapshot(page);
-  check("F: step 1 reveals the sleeper and pops 6 lanterns keeping both lanes refilled",
-    s.moves === 1 && s.left === 38 && s.sleepy.length === 0 &&
-      s.counts.reveals === 1 && s.counts.pops === 6 && s.counts.departures === 1 && s.counts.lands === 1 &&
-      s.lanes.length === 2 && s.lanes.every(l => l.q === 19 && l.imgs === 5 && l.entry === l.front && l.entryImg === true),
+  check("F: step 1 pops its lanterns and keeps both lanes refilled",
+    s.moves === 1 && s.left === step1.left &&
+      s.counts.reveals === step1.reveals && s.counts.pops === step1.pops && s.counts.departures === step1.departures && s.counts.lands === 1 &&
+      s.lanes.length === 2 && s.lanes.every((l, i) => l.q === step1.lanes[i] && l.imgs === 5 && l.entry === l.front && l.entryImg === true),
     JSON.stringify({ left: s.left, counts: s.counts, lanes: s.lanes }));
-  // step 2: troupe 1 (2 pops), step 3: troupe 7 opens gate + 2 pops
-  await page.evaluate(() => window.__session.tryMove(1));
+  // steps 2 and 3: the third solution move opens the gate
+  await page.evaluate((id) => window.__session.tryMove(id), facts.steps[1].id);
   await waitIdle(page, 120000);
-  await page.evaluate(() => window.__session.tryMove(7));
+  await page.evaluate((id) => window.__session.tryMove(id), facts.steps[2].id);
   await waitIdle(page, 120000);
   s = await stateSnapshot(page);
   check("F: twin-lane progress stays consistent through step 3 and the gate opens",
-    s.moves === 3 && s.left === 34 && s.counts.reveals === 1 && s.counts.gates === 1 &&
-      s.counts.pops === 10 && s.counts.departures === 3 && s.counts.hops === 6 &&
+    s.moves === 3 && s.left === facts.steps[2].left && s.counts.reveals === sum("reveals", 3) && s.counts.gates === sum("gates", 3) &&
+      s.counts.pops === sum("pops", 3) && s.counts.departures === sum("departures", 3) && s.counts.hops > 0 &&
       s.gates[0].open === true && s.viewGates[0].open === true && s.viewGates[0].textVisible === false &&
-      s.lanes.length === 2 && s.lanes.every(l => l.q === 17 && l.imgs === 5 && l.entry === l.front) &&
+      s.lanes.length === 2 && s.lanes.every((l, i) => l.q === facts.steps[2].lanes[i] && l.imgs === 5 && l.entry === l.front) &&
       s.riverFronts.every(f => f === s.lanes[0].front),
     JSON.stringify({ left: s.left, counts: s.counts, gates: s.gates, lanes: s.lanes, fronts: s.riverFronts }));
+  // step 4: the sleeper next to the departing troupe wakes up
+  await page.evaluate((id) => window.__session.tryMove(id), facts.steps[3].id);
+  await waitIdle(page, 120000);
+  s = await stateSnapshot(page);
+  check("F: step 4 wakes the sleeper next to the departing troupe",
+    s.moves === 4 && s.sleepy.length === facts.steps[3].sleepy.length && s.counts.reveals === sum("reveals", 4),
+    JSON.stringify({ sleepy: s.sleepy, counts: s.counts }));
   const shot = await page.screenshot({ path: SHOTS + "/05-l70-twolanes.png" });
   check("F: level 70 screenshot non-trivial", shot.length > 25000, shot.length);
   check("F: zero page/console errors", errors.length === 0, errors.join(" | "));

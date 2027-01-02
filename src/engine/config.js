@@ -11,11 +11,26 @@ export const COLOURS = [
   { id: "blue", hex: "#3B6FE0", sym: "drop", name: "Blue" },
   { id: "purple", hex: "#8E54D1", sym: "moon", name: "Purple" },
   { id: "pink", hex: "#F07BB0", sym: "blossom", name: "Pink" },
+  /* Two more hue families (DIFFICULTY_200_PLAN.md §4). The symbol is the real
+     channel for colour-blind players, so each one gets its own shape. */
+  { id: "acorn", hex: "#9A6A3C", sym: "acorn", name: "Brown" },
+  { id: "shell", hex: "#E8D3A8", sym: "shell", name: "Sand" },
 ];
+
+/* How many journey levels there are. Everything that used to stop at 100
+   (save clamps, the frontier, the reward curve, the map) follows this. */
+export const MAX_LEVEL = 200;
 
 export const CAP = { 1: 2, 2: 4, 3: 6 };
 
-export const PLACES = ["Bamboo Hollow", "Misty Terraces", "Plum Orchard", "Stone Garden", "Reed Marsh", "Moonlit Pines", "Hot Springs", "Cloud Steps", "Snow Lantern Pass", "Summit Festival"];
+export const PLACES = [
+  "Bamboo Hollow", "Misty Terraces", "Plum Orchard", "Stone Garden",
+  "Reed Marsh", "Moonlit Pines", "Hot Springs", "Cloud Steps",
+  "Snow Lantern Pass", "Summit Festival",
+  "Firefly Meadow", "Copper Cliffs", "Jade Waterfall", "Lantern Village",
+  "Windbell Heath", "Amber Caverns", "Tidepool Shore", "Foxfire Hollow",
+  "Starlight Bridge", "Celestial Spires",
+];
 
 /* Shop prices are in COINS. Bamboo is the level reward; coins are bought
    with it at 10:1, so the whole catalogue costs far more than one playthrough

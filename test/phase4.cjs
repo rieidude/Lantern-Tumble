@@ -475,12 +475,12 @@ async function scenarioB(browser) {
   await click(page, "btnMap");
   await page.waitForFunction(() => document.querySelector(".screen.active") && document.querySelector(".screen.active").id === "mapScreen");
   const info = await mapInfo(page);
-  check("B: map renders 10 place panels (Bamboo Hollow … Summit Festival) with 100 level nodes",
-    info.panels === 10 && info.nodes === 100 && info.titles[0] === "Bamboo Hollow" && info.titles[9] === "Summit Festival" &&
-      info.titles.length === 10,
+  check("B: map renders 20 place panels (Bamboo Hollow … Celestial Spires) with 200 level nodes",
+    info.panels === 20 && info.nodes === 200 && info.titles[0] === "Bamboo Hollow" &&
+      info.titles[19] === "Celestial Spires" && info.titles.length === 20,
     JSON.stringify(info.titles));
-  check("B: unlock/stars/current state matches the save (12 done, 88 locked, node 12 current)",
-    info.done === 12 && info.locked === 88 && info.disabled === 88 && info.current.length === 1 &&
+  check("B: unlock/stars/current state matches the save (12 done, 188 locked, node 12 current)",
+    info.done === 12 && info.locked === 188 && info.disabled === 188 && info.current.length === 1 &&
       info.current[0] === "12" && info.n12Current && info.coinMap === "42",
     JSON.stringify(info));
   check("B: node stars and aria labels are rendered",
@@ -842,7 +842,7 @@ async function scenarioD(browser) {
       afterReset.saveRaw === null && afterReset.mirrorRaw === null &&
       stReset.setMusic && stReset.setSound && stReset.setVibe && !stReset.setConfirm &&
       !stReset.setSymbols && !stReset.setMotion && !stReset.setCustomPanda &&
-      mapReset.done === 1 && mapReset.locked === 99 && mapReset.current.length === 1 && mapReset.current[0] === "1",
+      mapReset.done === 1 && mapReset.locked === 199 && mapReset.current.length === 1 && mapReset.current[0] === "1",
     JSON.stringify({ afterReset, stReset, done: mapReset.done, current: mapReset.current }));
   check("D: zero page/console errors", errors.length === 0, errors.join(" | "));
   await context.close();
@@ -1002,7 +1002,7 @@ async function scenarioE(browser) {
   await page.waitForFunction(() => document.querySelector(".screen.active") && document.querySelector(".screen.active").id === "mapScreen" && document.getElementById("winDlg").hidden);
   const mapAfter = await mapInfo(page);
   check("E: win Map opens the map with level 4 starred and level 5 marked current",
-    mapAfter.n4Stars === "★★★" && mapAfter.done === 10 && mapAfter.locked === 90 &&
+    mapAfter.n4Stars === "★★★" && mapAfter.done === 10 && mapAfter.locked === 190 &&
       mapAfter.current.length === 1 && mapAfter.current[0] === "5" && mapAfter.n5Current &&
       mapAfter.coinMap === "5",
     JSON.stringify(mapAfter));
@@ -1217,7 +1217,7 @@ async function scenarioG(browser) {
     });
     check("G: a level starts and generates offline (worker + cached modules)",
       offlineGame.level === 1 && offlineGame.mode === "journey" && offlineGame.troupes === 4 &&
-        offlineGame.lanterns === 10 && offlineGame.mats === 4 && offlineGame.url === "?level=1" &&
+        offlineGame.lanterns === 10 && offlineGame.mats === 3 && offlineGame.url === "?level=1" &&
         offlineGame.label === "Level 1" && offlineGame.worker === true,
       JSON.stringify(offlineGame));
   }
@@ -1250,8 +1250,8 @@ async function scenarioH(browser) {
   const oMap = await overflowOf(page);
   const mapMobile = await mapInfo(page);
   await page.screenshot({ path: path.join(SHOTS, "mobile-map.png") });
-  check("H: phone map screen renders all 10 panels/100 nodes inside the viewport",
-    fits(oMap) && oMap.active === "mapScreen" && mapMobile.panels === 10 && mapMobile.nodes === 100,
+  check("H: phone map screen renders all 20 panels/200 nodes inside the viewport",
+    fits(oMap) && oMap.active === "mapScreen" && mapMobile.panels === 20 && mapMobile.nodes === 200,
     JSON.stringify({ oMap, panels: mapMobile.panels }));
   await click(page, "mapBack");
   await page.waitForFunction(() => document.querySelector(".screen.active") && document.querySelector(".screen.active").id === "titleScreen");
@@ -1369,8 +1369,8 @@ async function scenarioI(browser) {
       cost: window.__app.skipCost,
     };
   });
-  check("I: the map locks all 99 levels above the frontier and marks the frontier 'next up'",
-    map.locked === 99 && map.nextCount === 1 && map.nextLevel === "1" && /next up/.test(map.nextLabel || ""),
+  check("I: the map locks all 199 levels above the frontier and marks the frontier 'next up'",
+    map.locked === 199 && map.nextCount === 1 && map.nextLevel === "1" && /next up/.test(map.nextLabel || ""),
     JSON.stringify(map));
   check("I: the map offers the skip but refuses it without the coins",
     map.panelHidden === false && map.btnDisabled === true &&

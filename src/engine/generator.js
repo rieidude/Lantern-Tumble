@@ -7,16 +7,22 @@ import { cellsOf, inGrid, blockedReason, countMovable, cloneState, movableIds } 
 import { wakeSleepy, applyMove } from "./rules.js";
 import { solve, botScore } from "./solver.js";
 
+/* The difficulty curve (DIFFICULTY_200_PLAN.md §3).
+   mats is the tightest lever: a mat is a slot, and with M mats at most M
+   troupes can sit in the pipeline at once, so a troupe sent in the wrong
+   order parks on a mat and burns one. Fewer mats means a wrong send
+   deadlocks the board. */
 export function levelParams(level) {
   const easy = level % 5 === 0;
-  let p = { cols: 5, rows: 5, fill: 0.42, nColours: 3, maxSize: 2, k: 2, mats: 4, rocks: 0, gates: 0, sleepy: 0, misty: false, twin: false, breather: easy };
-  if (level >= 6) { p.cols = 6; p.rows = 7; p.fill = 0.42; p.nColours = 4; p.maxSize = 3; p.k = 3; }
-  if (level >= 21) { p.cols = 7; p.rows = 8; p.fill = 0.44; p.nColours = 5; p.k = 3; p.sleepy = level >= 31 ? 2 : 3; p.rocks = 3; }
-  if (level >= 31) { p.gates = 1; p.nColours = 6; p.k = 4; p.fill = 0.43; }
-  if (level >= 46) { p.cols = 8; p.rows = 9; p.fill = 0.40; p.nColours = 7; p.k = 4; p.misty = true; }
-  if (level >= 61) { p.mats = 3; }
-  if (level >= 61) { p.cols = 8; p.rows = 11; p.fill = 0.37; p.nColours = 8; p.k = 4; p.twin = true; }
-  if (level >= 71) { p.fill = 0.37; p.nColours = 7; p.k = 4; p.twin = true; p.misty = true; }
+  let p = { cols: 5, rows: 5, fill: 0.42, nColours: 3, maxSize: 2, k: 2, mats: 3, rocks: 0, gates: 0, sleepy: 0, misty: false, twin: false, breather: easy };
+  if (level >= 3) { p.cols = 6; p.rows = 7; p.fill = 0.46; p.nColours = 5; p.maxSize = 3; p.k = 3; p.mats = 2; p.sleepy = 2; }
+  if (level >= 21) { p.cols = 7; p.rows = 8; p.fill = 0.46; p.nColours = 5; p.k = 3; p.sleepy = 2; p.rocks = 3; }
+  if (level >= 31) { p.gates = 1; p.nColours = 6; p.k = 4; p.fill = 0.46; }
+  if (level >= 46) { p.cols = 8; p.rows = 9; p.fill = 0.44; p.nColours = 8; p.k = 4; p.misty = true; p.sleepy = 2; }
+  if (level >= 61) { p.mats = 2; p.cols = 8; p.rows = 11; p.fill = 0.42; p.nColours = 8; p.k = 4; p.twin = true; p.sleepy = 2; }
+  if (level >= 71) { p.fill = 0.42; p.nColours = 8; p.k = 4; p.twin = true; p.misty = true; }
+  if (level >= 101) { p.mats = 2; p.cols = 9; p.rows = 12; p.fill = 0.38; p.nColours = 9; p.k = 4; p.twin = true; p.misty = true; p.gates = 2; p.rocks = 4; p.sleepy = 3; }
+  if (level >= 141) { p.cols = 9; p.rows = 13; p.fill = 0.36; p.nColours = 10; p.k = 4; p.twin = true; p.misty = true; p.gates = 2; p.rocks = 5; p.sleepy = 4; }
   if (easy) { p.fill = Math.max(0.3, p.fill - 0.12); p.nColours = Math.max(3, p.nColours - 1); p.k = Math.min(3, p.k); }
   return p;
 }
@@ -117,6 +123,12 @@ export function generateLevel(level, subseed, opts) {
   if (opts.fill != null) p.fill = opts.fill;
   if (opts.k != null) p.k = opts.k;
   if (opts.nColours != null) p.nColours = opts.nColours;
+  /* Difficulty overrides, so a curve can be tuned and measured without
+     editing levelParams (DIFFICULTY_200_PLAN.md §3). */
+  if (opts.mats != null) p.mats = opts.mats;
+  if (opts.sleepy != null) p.sleepy = opts.sleepy;
+  if (opts.rocks != null) p.rocks = opts.rocks;
+  if (opts.gates != null) p.gates = opts.gates;
   const rng = mulberry32((level * 1000003 + (subseed || 0) * 7919 + 12345) >>> 0);
   if (level === 1) return handLevel1();
   if (level === 2) return handLevel2();
@@ -178,7 +190,12 @@ export function generateLevel(level, subseed, opts) {
       if (!greedyClearable(base)) for (const t of one) t.sleepy = false;
     }
   }
-  const colIds = COLOURS.slice(0, p.nColours).map(c => c.id);
+  /* Rotate the palette per level, so different places show different
+     colours and the two new ones turn up across the journey instead of
+     only at the end. */
+  const off = (level * 3) % COLOURS.length;
+  const ordered = COLOURS.slice(off).concat(COLOURS.slice(0, off));
+  const colIds = ordered.slice(0, p.nColours).map(c => c.id);
   for (const t of troupes) t.colour = colIds[rngInt(rng, colIds.length)];
   const counts = {};
   for (const t of troupes) counts[t.colour] = (counts[t.colour] || 0) + 1;
@@ -220,7 +237,7 @@ export function handLevel1() {
       { id: 3, colour: "yellow", size: 1, head: [1, 3], dir: 2, sleepy: false },
       { id: 4, colour: "red", size: 1, head: [4, 0], dir: 0, sleepy: false },
     ],
-    mats: Array.from({ length: 4 }, () => ({ troupeId: null, colour: null, size: 0, carried: 0 })),
+    mats: Array.from({ length: 3 }, () => ({ troupeId: null, colour: null, size: 0, carried: 0 })),
     rivers: [[
       { c: "red", misty: false }, { c: "red", misty: false },
       { c: "teal", misty: false }, { c: "teal", misty: false }, { c: "teal", misty: false }, { c: "teal", misty: false },
@@ -244,7 +261,7 @@ export function handLevel2() {
       { id: 5, colour: "red", size: 1, head: [3, 0], dir: 2, sleepy: false },
       { id: 6, colour: "teal", size: 1, head: [4, 4], dir: 5, sleepy: false },
     ],
-    mats: Array.from({ length: 4 }, () => ({ troupeId: null, colour: null, size: 0, carried: 0 })),
+    mats: Array.from({ length: 3 }, () => ({ troupeId: null, colour: null, size: 0, carried: 0 })),
     rivers: [[
       { c: "red", misty: false }, { c: "red", misty: false }, { c: "red", misty: false }, { c: "red", misty: false },
       { c: "teal", misty: false }, { c: "teal", misty: false },
@@ -280,26 +297,33 @@ export function verifyLevel(levelState) {
 /* Difficulty targets used when picking a seed.
    win - how often a careful player should finish the level
    len - how many moves a good level should take */
+/* How often a careful player should finish the level. These are the
+   v2.1 numbers: a 25 % relative cut from v2.0 (DIFFICULTY_200_PLAN.md §2),
+   which is what makes the generator ship harder boards - findLevel() keeps
+   the seed whose measured win rate is closest to the target. */
 export function bandTarget(level) {
-  let t = level <= 10 ? 1 : level <= 30 ? 0.97 : level <= 50 ? 0.94 : level <= 70 ? 0.91 : 0.88;
+  let t = level <= 10 ? 0.75 : level <= 30 ? 0.73 : level <= 50 ? 0.70 : level <= 70 ? 0.68
+    : level <= 100 ? 0.66 : level <= 140 ? 0.64 : 0.62;
   if (level % 5 === 0) t = Math.min(1, t + 0.04);
   return t;
 }
 
 export function bandLength(level) {
-  let l = level <= 5 ? 5 : level <= 20 ? 9 : level <= 35 ? 11 : level <= 50 ? 13 : level <= 70 ? 15 : 16;
+  let l = level <= 5 ? 6 : level <= 20 ? 10 : level <= 35 ? 12 : level <= 50 ? 14 : level <= 70 ? 16
+    : level <= 100 ? 17 : level <= 140 ? 18 : 20;
   if (level % 5 === 0) l = Math.max(4, l - 3);
   return l;
 }
 
-export function findLevel(level) {
+export function findLevel(level, opts) {
+  opts = opts || {};
   if (level === 1) return handLevel1();
   if (level === 2) return handLevel2();
   const tw = bandTarget(level), tl = bandLength(level);
   const score = (win, len, blocked) => Math.abs(win - tw) * 3 + Math.abs(len - tl) / Math.max(4, tl) + blocked * 0.04;
   const cands = [];
   for (let sub = 0; sub < 12; sub++) {
-    const g = generateLevel(level, sub);
+    const g = generateLevel(level, sub, opts);
     if (!g) continue;
     const m = botScore(g, 5), len = g.solution.length;
     cands.push({ g, len, sc: score(m.win, len, m.blocked) });
@@ -317,7 +341,7 @@ export function findLevel(level) {
     return best;
   }
   const p = levelParams(level);
-  for (let sub = 100; sub < 140; sub++) { const g = generateLevel(level, sub, { fill: Math.max(0.3, p.fill - 0.15), k: 2 }); if (g) return g; }
-  for (let sub = 200; sub < 220; sub++) { const g = generateLevel(level, sub, { fill: Math.max(0.28, p.fill - 0.3), k: 2, nColours: Math.max(3, p.nColours - 1) }); if (g) return g; }
+  for (let sub = 100; sub < 140; sub++) { const g = generateLevel(level, sub, Object.assign({}, opts, { fill: Math.max(0.3, p.fill - 0.15), k: 2 })); if (g) return g; }
+  for (let sub = 200; sub < 220; sub++) { const g = generateLevel(level, sub, Object.assign({}, opts, { fill: Math.max(0.28, p.fill - 0.3), k: 2, nColours: Math.max(3, p.nColours - 1) })); if (g) return g; }
   return handLevel1();
 }

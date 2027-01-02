@@ -4,7 +4,7 @@ import Phaser from "phaser";
 import {
   PLACES, startWorker, genLevel, dailyNumber, journeyContinueLevel, endlessStart,
   levelDone, restartCharge, starsFor, bambooReward, todayKey,
-  journeyFrontier, skipStatus, skipLevel, SKIP_COST,
+  journeyFrontier, skipStatus, skipLevel, SKIP_COST, MAX_LEVEL,
 } from "./engine/index.js";
 import { createSaveStore } from "./state/save.js";
 import { ctx } from "./game/context.js";
@@ -17,7 +17,7 @@ import { initPwa } from "./platform/pwa.js";
 import { setCustomPandaImage, clearCustomPandaImage } from "./render/textures.js";
 
 const $ = (id) => document.getElementById(id);
-const clampJourneyLevel = (n) => Math.max(1, Math.min(100, Math.round(Number(n) || 1)));
+const clampJourneyLevel = (n) => Math.max(1, Math.min(MAX_LEVEL, Math.round(Number(n) || 1)));
 const clampAnyLevel = (n, mode) => mode === "journey" ? clampJourneyLevel(n) : Math.max(1, Math.round(Number(n) || 1));
 
 const params = new URLSearchParams(location.search);
@@ -193,7 +193,7 @@ function updateHud() {
   if (el.btnPrev) el.btnPrev.disabled = session.loading || session.animBusy || !journey || level <= 1;
   /* Next only leads to a level that is actually open. */
   if (el.btnNext) {
-    el.btnNext.disabled = session.loading || session.animBusy || !journey || level >= 100 ||
+    el.btnNext.disabled = session.loading || session.animBusy || !journey || level >= MAX_LEVEL ||
       level + 1 > journeyFrontier(save);
   }
   for (const btn of [el.hSpare, el.hWhistle, el.hHint]) {
@@ -290,7 +290,7 @@ async function getLevel(n) {
   return gen;
 }
 function pregen(n, mode) {
-  if (mode !== "journey" || n < 1 || n > 100 || levelCache.has(n)) return;
+  if (mode !== "journey" || n < 1 || n > MAX_LEVEL || levelCache.has(n)) return;
   getLevel(n).catch(() => {});
 }
 
@@ -462,7 +462,7 @@ function requestSkip(level, from = "bar") {
     return false;
   }
   skipTarget = offer.level;
-  const next = Math.min(100, offer.level + 1);
+  const next = Math.min(MAX_LEVEL, offer.level + 1);
   if (el.skipTitle) el.skipTitle.textContent = "Skip level " + offer.level + "?";
   if (el.skipYes) el.skipYes.textContent = "Skip for " + SKIP_COST + " coins";
   if (el.skipMsg) {
@@ -601,8 +601,8 @@ function showWin() {
   save.bamboo = (save.bamboo || 0) + reward;
   if (mode === "journey") {
     save.stars[level] = Math.max(save.stars[level] || 0, stars);
-    save.unlocked = Math.max(save.unlocked || 1, Math.min(100, level + 1));
-    save.current = { mode: "journey", level: Math.min(100, level + 1), moves: [] };
+    save.unlocked = Math.max(save.unlocked || 1, Math.min(MAX_LEVEL, level + 1));
+    save.current = { mode: "journey", level: Math.min(MAX_LEVEL, level + 1), moves: [] };
   } else if (mode === "nightly") {
     const key = todayKey();
     if (save.lastNightly !== key) {
@@ -649,7 +649,7 @@ function showWin() {
       el.winNext.textContent = "Next level";
       el.winNext.disabled = false;
     } else {
-      const last = level >= 100;
+      const last = level >= MAX_LEVEL;
       el.winNext.textContent = last ? "Journey complete" : "Next level";
       el.winNext.disabled = last;
     }
@@ -685,7 +685,7 @@ onBtn(el.btnPrev, () => {
   if (session.mode === "journey" && currentLevel > 1) loadLevel(currentLevel - 1, { mode: "journey" });
 });
 onBtn(el.btnNext, () => {
-  if (session.mode !== "journey" || currentLevel >= 100) return;
+  if (session.mode !== "journey" || currentLevel >= MAX_LEVEL) return;
   if (currentLevel + 1 > journeyFrontier(save)) {
     toast("Level " + (currentLevel + 1) + " is locked — finish level " + currentLevel + " first.");
     return;
@@ -716,7 +716,7 @@ onBtn(el.winNext, () => {
   const mode = winModeSnapshot;
   if (mode === "nightly") loadLevel(journeyContinueLevel(save), { mode: "journey" });
   else if (mode === "endless") loadLevel(winLevelSnapshot + 1, { mode: "endless" });
-  else loadLevel(Math.min(100, winLevelSnapshot + 1), { mode: "journey" });
+  else loadLevel(Math.min(MAX_LEVEL, winLevelSnapshot + 1), { mode: "journey" });
 });
 onBtn(el.winReplay, () => {
   hideDialogs();

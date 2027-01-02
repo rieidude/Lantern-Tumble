@@ -160,19 +160,19 @@ test("AudioSystem: every sound effect respects settings and builds the right nod
 test("economy: dailyNumber, journeyContinueLevel, endlessStart, levelDone, stars, restartCharge", () => {
   assert.equal(dailyNumber(new Date(2025, 3, 1)), 1);
   assert.equal(dailyNumber(new Date(2025, 3, 2)), 8);
-  assert.equal(dailyNumber(new Date(2025, 0, 1)), 8);
+  assert.equal(dailyNumber(new Date(2025, 0, 1)), 108);
   const d1 = dailyNumber(new Date(2026, 6, 15));
-  assert.ok(d1 >= 1 && d1 <= 100);
+  assert.ok(d1 >= 1 && d1 <= 200);
 
   assert.equal(journeyContinueLevel({ current: { mode: "journey", level: 7 }, unlocked: 3 }), 7);
   assert.equal(journeyContinueLevel({ current: { mode: "nightly", level: 31 }, unlocked: 5 }), 5);
-  assert.equal(journeyContinueLevel({ current: { mode: "journey", level: 250 }, unlocked: 1 }), 100);
+  assert.equal(journeyContinueLevel({ current: { mode: "journey", level: 250 }, unlocked: 1 }), 200);
   assert.equal(journeyContinueLevel({ unlocked: 0 }), 1);
 
   assert.equal(endlessStart({ endlessBest: 0 }), 21);
   assert.equal(endlessStart({ endlessBest: 1 }), 22);
-  assert.equal(endlessStart({ endlessBest: 80 }), 21);
-  assert.equal(endlessStart({ endlessBest: 99 }), 40);
+  assert.equal(endlessStart({ endlessBest: 80 }), 101);
+  assert.equal(endlessStart({ endlessBest: 99 }), 120);
 
   const save = { stars: { 1: 3 }, lastNightly: "2025-4-1", endlessBest: 5 };
   assert.equal(levelDone(save, "journey", 1, new Date(2025, 3, 2)), true);
@@ -202,7 +202,7 @@ test("journey gate: only levels at or below the frontier are open", () => {
   assert.equal(levelOpen(save, 999), false);
   assert.equal(journeyFrontier({}), 1);
   assert.equal(journeyFrontier({ unlocked: 0 }), 1);
-  assert.equal(journeyFrontier({ unlocked: 500 }), 100);
+  assert.equal(journeyFrontier({ unlocked: 500 }), 200);
   assert.equal(journeyFrontier({ unlocked: "x" }), 1);
 });
 
@@ -242,8 +242,8 @@ test("skipping a level costs 50 coins, opens the next one and is remembered", ()
 
 test("the skip price stays reachable inside one playthrough and is not trivial", () => {
   let bamboo = 0;
-  for (let l = 1; l <= 100; l++) bamboo += bambooReward(l, false);
-  const lifetimeCoins = bamboo / 10;   // 93 coins for a full playthrough
+  for (let l = 1; l <= 200; l++) bamboo += bambooReward(l, false);
+  const lifetimeCoins = bamboo / 10;   // 132 coins for a full 200-level playthrough
   assert.ok(SKIP_COST <= lifetimeCoins,
     "a skip must be affordable within one playthrough (" + SKIP_COST + " > " + lifetimeCoins + ")");
   assert.ok(SKIP_COST >= RESTART_COST * 2, "a skip must cost at least twice a restart");
@@ -251,7 +251,7 @@ test("the skip price stays reachable inside one playthrough and is not trivial",
 });
 
 test("the skipped map survives a save round trip and rejects junk", () => {
-  const save = sanitizeSave({ ...defaultSave(), skipped: { 3: true, 0: true, 101: true, x: true } });
+  const save = sanitizeSave({ ...defaultSave(), skipped: { 3: true, 0: true, 201: true, x: true } });
   assert.deepEqual(save.skipped, { 3: true });
   assert.equal(typeof sanitizeSave(null).skipped, "object");
   assert.equal(typeof sanitizeSave({ skipped: "nope" }).skipped, "object");

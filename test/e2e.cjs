@@ -299,11 +299,11 @@ let engine = null;
     ok("a hint highlights a troupe", hint.focus !== null && hint.focus !== undefined, JSON.stringify(hint));
     ok("a hint costs one helper and one star", hint.hints === 2 && hint.helpers === 1, JSON.stringify(hint));
     await clickId("hSpare");
-    await page.waitForFunction(() => window.__session.state.mats.length === 5, null, { timeout: 10000 });
-    ok("a spare mat adds a 5th mat", await page.evaluate(() => window.__session.state.mats.length === 5));
+    await page.waitForFunction(() => window.__session.state.mats.length === 4, null, { timeout: 10000 });
+    ok("a spare mat adds a 4th mat", await page.evaluate(() => window.__session.state.mats.length === 4));
     ok("the mat row still fits the screen", await page.evaluate(() => {
       const L = window.__scene.layout;
-      return L.rowX >= 0 && L.rowX + L.slotW * 5 <= L.W + 0.5;
+      return L.rowX >= 0 && L.rowX + L.slotW * 4 <= L.W + 0.5;
     }));
     await clickId("btnPause");
     await page.waitForFunction(() => !document.getElementById("pauseDlg").hidden, null, { timeout: 10000 });
@@ -474,7 +474,7 @@ let engine = null;
       return { catalogue: items.reduce((a, i) => a + (i.cost || 0), 0) };
     });
     let journeyBamboo = 0;
-    for (let l = 1; l <= 100; l++) journeyBamboo += engine.bambooReward(l, false);
+    for (let l = 1; l <= 200; l++) journeyBamboo += engine.bambooReward(l, false);
     const journeyCoins = Math.floor(journeyBamboo / 10);
     ok("the whole shop costs more than one playthrough earns", econ.catalogue > journeyCoins,
       "catalogue=" + econ.catalogue + " coins vs journey=" + journeyCoins + " coins");

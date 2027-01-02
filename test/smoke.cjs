@@ -64,13 +64,13 @@ const { chromium } = require("playwright");
   check("Phaser 4.3.0 is running", probe.phaser === "4.3.0", probe.phaser);
   check("WebGL renderer active", probe.renderer === "webgl", probe.renderer);
   check("module worker started", probe.worker === true);
-  check("level 1 generated: 4 troupes, 10 lanterns, 4 mats, 5x5, 4-move solution",
-    probe.state.troupes === 4 && probe.state.left === 10 && probe.state.caps === 10 && probe.state.mats === 4 &&
+  check("level 1 generated: 4 troupes, 10 lanterns, 3 mats, 5x5, 4-move solution",
+    probe.state.troupes === 4 && probe.state.left === 10 && probe.state.caps === 10 && probe.state.mats === 3 &&
       probe.state.cols === 5 && probe.state.rows === 5 && probe.state.solution === 4 && probe.state.status === "playing",
     JSON.stringify(probe.state));
   check("scene exposes the live layout and views",
     probe.scene.W === 1100 && probe.scene.H === 760 && probe.scene.dpr === 1 && probe.scene.R > 7 &&
-      probe.scene.troupes === 4 && probe.scene.mats === 4 && probe.scene.gates === 0 && probe.scene.rocks === 0 &&
+      probe.scene.troupes === 4 && probe.scene.mats === 3 && probe.scene.gates === 0 && probe.scene.rocks === 0 &&
       probe.scene.layers === 11 && probe.scene.worldScale === 1,
     JSON.stringify(probe.scene));
   check("procedural textures are baked", probe.scene.textures === true);
@@ -81,7 +81,7 @@ const { chromium } = require("playwright");
     JSON.stringify(probe.canvas));
   check("HUD shows initial level 1 values",
     probe.hud.level === "Level 1" && probe.hud.place === "Bamboo Hollow" &&
-      probe.hud.left === "10" && probe.hud.mats === "4" && probe.hud.moves === "0",
+      probe.hud.left === "10" && probe.hud.mats === "3" && probe.hud.moves === "0",
     JSON.stringify(probe.hud));
   check("loading overlay is hidden", probe.loadingHidden === true);
 
@@ -110,7 +110,7 @@ const { chromium } = require("playwright");
   check("canvas + scene + layout follow a resize to phone size",
     resized.cw === 420 && resized.ch === 760 && resized.cssW === 420 && resized.cssH === 760 &&
       resized.sceneW === 420 && resized.sceneH === 760 && resized.layoutW === 420 && resized.layoutH === 760 &&
-      resized.troupes === 4 && resized.mats === 4 && resized.layers === 11 && resized.hudH > 0 && resized.R < probe.scene.R,
+      resized.troupes === 4 && resized.mats === 3 && resized.layers === 11 && resized.hudH > 0 && resized.R < probe.scene.R,
     JSON.stringify(resized));
   const phoneShot = await page.screenshot({ path: shotPath.replace(/\.png$/, "-phone.png") });
   check("phone screenshot captured (non-trivial content)", phoneShot.length > 15000, phoneShot.length + " bytes");

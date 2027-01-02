@@ -2,7 +2,7 @@
 
 A calm colour-matching escape puzzle: tumble panda troupes off the meadow, land them on tea mats, and feed them the lanterns drifting down the river. A standalone, offline-first PWA — static files only, no build step, no runtime network calls.
 
-The board is rendered with a vendored Phaser 4.3.0 (WebGL); screens, dialogs and the HUD are semantic DOM. The rules engine, generator, save format and all 100 journey levels are unchanged from the original build.
+The board is rendered with a vendored Phaser 4.3.0 (WebGL); screens, dialogs and the HUD are semantic DOM. The rules engine and save format are unchanged from the original build; the journey now runs 200 levels with ten colours, and the generator's difficulty curve was retuned in v2.1 (see `DIFFICULTY_200_PLAN.md`).
 
 ## Run locally
 
@@ -29,7 +29,7 @@ Tap a troupe to tumble it. Keyboard: arrows / Tab move focus, Enter taps, U or C
 
 ## Modes
 
-- **Journey** — 100 levels across 10 places; progress auto-saves. The journey is
+- **Journey** — 200 levels across 20 places; progress auto-saves. The journey is
   sequential: you can only open the level you have reached, and a level you
   cannot finish can be **skipped for 50 coins**.
 - **Nightly** — one deterministic level per calendar day with a streak.
@@ -52,7 +52,7 @@ On first load the service worker caches the game so it plays offline afterwards.
 No install is needed to run or ship the game. The Node unit tests run with the built-in runner:
 
 ```bash
-npm test          # 42 tests: engine, layout, phase3-unit, phase4-unit, parity (100-level fixture)
+npm test          # 44 tests: engine, layout, phase3-unit, phase4-unit, fixture (200-level frozen boards)
 ```
 
 Browser suites use Playwright against a local server on port 8123:
@@ -62,6 +62,7 @@ npm run serve &                                  # python3 -m http.server 8123
 node test/smoke.cjs      # also phase1.cjs, phase2.cjs, phase3.cjs, phase4.cjs, phase5.cjs
 node test/e2e.cjs        # also nightly.cjs, persist.cjs, mobile.cjs, sw-update.cjs
 node test/playtest.mjs   # difficulty playtest (pure Node)
+node test/make-fixture.mjs  # regenerate test/fixtures/boards.json after a generator change
 ```
 
-See `HANDOFF.md` for architecture, the file inventory and the full test list, `RECODE_PLAN.md` for the v2 recode plan and audit results, and `PROGRESS_GATE_PLAN.md` for the journey gate and the level skip.
+See `HANDOFF.md` for architecture, the file inventory and the full test list, `RECODE_PLAN.md` for the v2 recode plan and audit results, `PROGRESS_GATE_PLAN.md` for the journey gate and the level skip, and `DIFFICULTY_200_PLAN.md` for the v2.1 difficulty contract and the 200-level journey.

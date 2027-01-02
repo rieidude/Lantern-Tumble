@@ -1,6 +1,8 @@
 // Save data: defaults, validation and the two-store persistence strategy
 // (HANDOFF.md §7). createSaveStore(env) keeps its own in-memory copy so storage
 // failures still survive a reload and tests can inject fake storage.
+import { MAX_LEVEL } from "../engine/config.js";
+
 export const SAVE_KEY = "lanternTumble.save.v1";
 export const SAVE_MIRROR = "lanternTumble.save.v1.mirror";
 
@@ -28,7 +30,7 @@ export function num(v, def, min, max) {
 export function sanitizeSave(s) {
   const d = defaultSave();
   if (!s || typeof s !== "object") return d;
-  d.unlocked = num(s.unlocked, d.unlocked, 1, 100);
+  d.unlocked = num(s.unlocked, d.unlocked, 1, MAX_LEVEL);
   d.bamboo = num(s.bamboo, d.bamboo, 0, 1e9);
   d.coins = num(s.coins, d.coins, 0, 1e9);
   d.stars = {};
@@ -64,7 +66,7 @@ export function sanitizeSave(s) {
   if (s.skipped && typeof s.skipped === "object") {
     for (const k in s.skipped) {
       const lvl = Number(k);
-      if (s.skipped[k] && isFinite(lvl) && lvl >= 1 && lvl <= 100) d.skipped[Math.floor(lvl)] = true;
+      if (s.skipped[k] && isFinite(lvl) && lvl >= 1 && lvl <= MAX_LEVEL) d.skipped[Math.floor(lvl)] = true;
     }
   }
   d.endlessBest = num(s.endlessBest, d.endlessBest, 0, 1e6);

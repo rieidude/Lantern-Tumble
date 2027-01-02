@@ -7,16 +7,24 @@ import {
   CAP,
   applyMove, cloneState, computeStatus, blockedReason, addSpareMat, placeOnMat,
   findLevel, replayMoves, genLevel, startWorker,
-  BAMBOO_BLOCKS, LUCKY_BAMBOO, bambooBase, luckyLevels, bambooReward,
+  BAMBOO_BLOCKS, LUCKY_BAMBOO, bambooBase, luckyLevels, bambooReward, MAX_LEVEL,
   levelDone, restartCharge, starsFor, todayKey,
 } from "../src/engine/index.js";
 import { SAVE_KEY, SAVE_MIRROR, defaultSave, sanitizeSave, createSaveStore } from "../src/state/save.js";
 
 let levelCache = null;
+/* A sample of the journey, not all 200 boards: the frozen fixture test
+   (test/fixture.test.mjs) covers every level, and generating them all twice
+   would make the suite crawl. */
+const SAMPLE = (() => {
+  const out = [];
+  for (let l = 1; l <= 20; l++) out.push(l);
+  for (let l = 30; l <= 200; l += 10) out.push(l);
+  return out;
+})();
 function allLevels() {
   if (!levelCache) {
-    levelCache = [];
-    for (let lvl = 1; lvl <= 100; lvl++) levelCache.push(findLevel(lvl));
+    levelCache = SAMPLE.map((level) => ({ level, gen: findLevel(level) }));
   }
   return levelCache;
 }
@@ -31,27 +39,25 @@ function fakeStorage() {
   };
 }
 
-test("1. Levels 1-100 generate and solutions win", () => {
+test("1. Journey levels generate and their solutions win", () => {
   const t0 = Date.now();
   const levels = allLevels();
-  for (let i = 0; i < 100; i++) {
-    const g = levels[i];
-    assert.ok(g, "level " + (i + 1) + " generated");
-    assert.ok(replayMoves(cloneState(g.state), g.solution), "level " + (i + 1) + " solution wins");
+  for (const { level, gen } of levels) {
+    assert.ok(gen, "level " + level + " generated");
+    assert.ok(replayMoves(cloneState(gen.state), gen.solution), "level " + level + " solution wins");
   }
-  console.log("    generated + verified 100 levels in " + (Date.now() - t0) + " ms");
+  console.log("    generated + verified " + levels.length + " sampled levels in " + (Date.now() - t0) + " ms");
 });
 
 test("2. Generation is deterministic (same level -> identical state)", () => {
-  const levels = allLevels();
-  for (let i = 0; i < 100; i++) {
-    const again = findLevel(i + 1);
-    assert.equal(JSON.stringify(again.state), JSON.stringify(levels[i].state), "level " + (i + 1));
+  for (const { level, gen } of allLevels()) {
+    const again = findLevel(level);
+    assert.equal(JSON.stringify(again.state), JSON.stringify(gen.state), "level " + level);
   }
 });
 
 test("3. Lantern counts match troupe capacities", () => {
-  for (const g of allLevels()) {
+  for (const { gen: g } of allLevels()) {
     const cap = {};
     for (const tr of g.state.troupes) cap[tr.colour] = (cap[tr.colour] || 0) + CAP[tr.size];
     const lan = {};
@@ -218,7 +224,10 @@ test("12. The bamboo reward falls every five levels; lucky levels stay 5 apart",
   assert.ok(curveOk, "curve is monotonic and bottoms out at 3");
   const luck = [...luckyLevels()];
   for (let i = 1; i < luck.length; i++) assert.ok(luck[i] - luck[i - 1] >= 5, "lucky spacing");
-  assert.ok(luck.length > 0 && luck.length <= 18, "lucky count is sane");
+  /* Lucky levels are rolled from level 11 to MAX_LEVEL at LUCKY_ODDS, never
+     two within five of each other. */
+  assert.ok(luck.length > 0 && luck.length <= Math.ceil((MAX_LEVEL - 10) * 0.25),
+    "lucky count is sane (" + luck.length + " of " + (MAX_LEVEL - 10) + " levels)");
   assert.ok(luck.every(l => l > 10));
 });
 

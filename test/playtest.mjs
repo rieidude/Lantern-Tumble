@@ -16,7 +16,7 @@
 import { findLevel, applyMove, movableIds, cloneState, mulberry32 } from "../src/engine/index.js";
 
 const FROM = Number(process.argv[2] || 1);
-const TO = Number(process.argv[3] || 100);
+const TO = Number(process.argv[3] || 200);
 const RUNS = Number(process.argv[4] || 24);
 
 function shuffle(rng, arr) {
@@ -99,7 +99,7 @@ for (const r of rows) {
     pad(r.sleepers, 6), pad(pc(r.greedy), 6), pad(pc(r.random), 6), pad(r.taps.toFixed(2), 6)].join(" "));
 }
 
-const bands = [[1, 10], [11, 30], [31, 50], [51, 70], [71, 100]];
+const bands = [[1, 10], [11, 30], [31, 50], [51, 70], [71, 100], [101, 140], [141, 200]];
 console.log("\nband        len(med)  greedy(avg/min)  random(avg)  taps(avg)");
 for (const [a, b] of bands) {
   const s = rows.filter((r) => r.lv >= a && r.lv <= b);

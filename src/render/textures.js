@@ -504,6 +504,42 @@ function drawSymbol(g, sym, ox, oy, k, colour) {
     g.fillCircle(c.x, c.y, 1.5 * k);
     g.strokeCircle(c.x, c.y, 1.5 * k);
     return;
+  } else if (sym === "acorn") {
+    /* Brown lanterns: a nut with a darker cap and a stem. */
+    const c = P(0, 0);
+    const body = ellipsePts(c.x, c.y + 1.7 * k, 3.5 * k, 4.2 * k, 0, 20);
+    g.fillStyle(colour, 1);
+    g.lineStyle(1.3 * k, OUTLINE, 1);
+    fillPoly(g, body);
+    strokePoly(g, body);
+    const cap = ellipsePts(c.x, c.y - 2.6 * k, 4.2 * k, 1.9 * k, 0, 20);
+    g.fillStyle(shadeNum(colour, -0.4), 1);
+    fillPoly(g, cap);
+    strokePoly(g, cap);
+    g.lineStyle(1.5 * k, OUTLINE, 1);
+    g.strokePoints([P(0, -4), P(0.7, -5.8)], false, false);
+    return;
+  } else if (sym === "shell") {
+    /* Sand lanterns: a scallop fan with three lobes. */
+    const fan = [];
+    fan.push(P(0, 4.8));
+    fan.push(P(-4.5, -0.4));
+    const lobes = 3;
+    for (let i = 0; i < lobes; i++) {
+      const x0 = -4.5 + (9 * i) / lobes;
+      const x1 = -4.5 + (9 * (i + 1)) / lobes;
+      const mid = (x0 + x1) / 2;
+      for (let j = 1; j <= 6; j++) {
+        const t = j / 6, u = 1 - t;
+        fan.push(P(
+          u * u * x0 + 2 * u * t * mid + t * t * x1,
+          u * u * -0.4 + 2 * u * t * -3.8 + t * t * -0.4,
+        ));
+      }
+    }
+    fan.push(P(4.5, -0.4));
+    fan.push(P(0, 4.8));
+    pts = fan;
   } else {
     pts = starPts(ox, oy, 5.2 * k, 2.2 * k, 5);
   }

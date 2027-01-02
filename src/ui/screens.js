@@ -3,7 +3,7 @@
 // wired to the pure model helpers in model.js and the canvas previews drawn
 // from the same baked textures the board uses.
 import {
-  dailyNumber, journeyContinueLevel, endlessStart,
+  dailyNumber, journeyContinueLevel, endlessStart, MAX_LEVEL,
 } from "../engine/index.js";
 import {
   BAMBOO_PER_COIN, catalogue, exchangeState, exchangeCoins, exchangeAll,
@@ -101,7 +101,7 @@ export function createScreens(opts = {}) {
     if (txt) {
       txt.textContent = offer.ok
         ? "Stuck on level " + offer.level + "? Buy your way past it for " + offer.cost +
-          " coins and level " + Math.min(100, offer.level + 1) + " opens straight away. " +
+          " coins and level " + Math.min(MAX_LEVEL, offer.level + 1) + " opens straight away. " +
           "A skipped level pays no stars and no bamboo."
         : skipWhy(offer);
     }

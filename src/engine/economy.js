@@ -1,16 +1,22 @@
 // Bamboo / coin economy, star rating and level-clear helpers (HANDOFF.md §7a).
 // Pure functions: the save object is passed in explicitly instead of read from
 // a global, so the rules are unit-testable outside the browser.
-export const BAMBOO_BLOCKS = [25, 21, 18, 15, 13, 11, 9, 8, 7, 6, 5, 4, 3, 3, 3, 3, 3, 3, 3, 3];
+import { MAX_LEVEL } from "./config.js";
+/* One entry per block of five levels. The curve falls to the 3-bamboo
+   floor at level 61 and stays there - levels 101-200 are the long tail. */
+export const BAMBOO_BLOCKS = [
+  25, 21, 18, 15, 13, 11, 9, 8, 7, 6, 5, 4, 3, 3, 3, 3, 3, 3, 3, 3,
+  3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+];
 export const LUCKY_BAMBOO = 10, LUCKY_ODDS = 0.15, RESTART_COST = 25;
 
 /* Skipping a journey level is a purchase: 50 coins open the level after it
    (PROGRESS_GATE_PLAN.md §2 and §8).
-   50 is the balance: a full playthrough earns 93 coins (105 including the
-   starting bamboo), so a skip is reachable from around level 27 onwards,
-   costs twice a restart (25) and stays a real sacrifice - at most two skips
-   are ever affordable. A price of 100+ would be unreachable: no player can
-   ever hold more than 105 coins. */
+   50 is the balance: a full 200-level playthrough earns 132 coins (144
+   including the starting bamboo), so a skip is reachable from around level 30
+   onwards, costs twice a restart (25) and stays a real sacrifice - at most two
+   skips are ever affordable. A price of 100+ would be unreachable: no player
+   can ever hold more than 144 coins. */
 export const SKIP_COST = 50;
 
 export function bambooBase(level) {
@@ -33,7 +39,7 @@ export function luckyLevels() {
   if (LUCKY_SET) return LUCKY_SET;
   LUCKY_SET = new Set();
   let last = -99;
-  for (let l = 11; l <= 100; l++) if (l - last >= 5 && luckyRoll(l) < LUCKY_ODDS) { LUCKY_SET.add(l); last = l; }
+  for (let l = 11; l <= MAX_LEVEL; l++) if (l - last >= 5 && luckyRoll(l) < LUCKY_ODDS) { LUCKY_SET.add(l); last = l; }
   return LUCKY_SET;
 }
 
@@ -71,7 +77,7 @@ export function starsFor(helpersUsed) {
 
 /* Tonight's nightly level number, derived from the local calendar date. */
 export function dailyNumber(d = new Date()) {
-  return ((d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate() * 7) % 100) + 1;
+  return ((d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate() * 7) % MAX_LEVEL) + 1;
 }
 
 /* Where the journey continues: the level the player was last on, or the
@@ -82,13 +88,13 @@ export function journeyContinueLevel(save) {
   const lv = cur && cur.mode === "journey" && cur.level
     ? cur.level
     : Math.max(1, (save && save.unlocked) || 1);
-  return Math.max(1, Math.min(100, lv));
+  return Math.max(1, Math.min(MAX_LEVEL, lv));
 }
 
 /* The endless run restarts near the player's best endless level, cycling
-   through the 80 levels from 21 to 100. */
+   through the 180 levels from 21 to 200. */
 export function endlessStart(save) {
-  return Math.min(100, 21 + (((save && save.endlessBest) || 0) % 80));
+  return Math.min(MAX_LEVEL, 21 + (((save && save.endlessBest) || 0) % 180));
 }
 
 /* ======================= the journey gate =======================
@@ -102,7 +108,7 @@ export function endlessStart(save) {
 export function journeyFrontier(save) {
   const n = Number(save && save.unlocked);
   if (!isFinite(n)) return 1;
-  return Math.max(1, Math.min(100, Math.floor(n)));
+  return Math.max(1, Math.min(MAX_LEVEL, Math.floor(n)));
 }
 
 /* Is this journey level open to the player? */
@@ -120,7 +126,7 @@ export function isSkipped(save, level) {
    level worth skipping - it is the one blocking the journey. */
 export function skipStatus(save, level, now = new Date()) {
   const l = Math.floor(Number(level) || 0);
-  if (l < 1 || l > 100) return { ok: false, reason: "invalid" };
+  if (l < 1 || l > MAX_LEVEL) return { ok: false, reason: "invalid" };
   if (l !== journeyFrontier(save)) return { ok: false, reason: "notFrontier" };
   if (isSkipped(save, l)) return { ok: false, reason: "skipped" };
   if (levelDone(save, "journey", l, now)) return { ok: false, reason: "cleared" };
@@ -143,7 +149,7 @@ export function skipLevel(save, level, now = new Date()) {
   save.coins = (save.coins || 0) - SKIP_COST;
   if (!save.skipped || typeof save.skipped !== "object") save.skipped = {};
   save.skipped[level] = true;
-  const next = Math.min(100, level + 1);
+  const next = Math.min(MAX_LEVEL, level + 1);
   save.unlocked = Math.max(journeyFrontier(save), next);
   save.current = { mode: "journey", level: next, moves: [] };
   return { ok: true, cost: SKIP_COST, level, next };

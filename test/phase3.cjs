@@ -209,18 +209,18 @@ async function scenarioA(browser) {
       solution: s.solution.slice(),
     };
   });
-  check("A: initial helpers HUD shows inventories and 4 mats",
-    start.level === 1 && start.mats === 4 && start.layoutNMats === 4 && start.viewMats === 4 &&
+  check("A: initial helpers HUD shows inventories and 3 mats",
+    start.level === 1 && start.mats === 3 && start.layoutNMats === 3 && start.viewMats === 3 &&
       start.spareCount === "3" && start.whistleCount === "3" && start.hintCount === "3" &&
-      start.hudMats === "4" && start.hSpareDisabled === false,
+      start.hudMats === "3" && start.hSpareDisabled === false,
     JSON.stringify(start));
 
-  // spare mat: 4 -> 5 mats, layout reflows, state re-synced, persisted
+  // spare mat: 3 -> 4 mats, layout reflows, state re-synced, persisted
   await page.click("#hSpare");
   await page.waitForFunction(() => {
     const s = window.__session, sc = window.__scene;
-    return s.state && s.state.mats.length === 5 && sc.layout && sc.layout.nMats === 5 &&
-      sc.views.mats.length === 5 && !s.animBusy;
+    return s.state && s.state.mats.length === 4 && sc.layout && sc.layout.nMats === 4 &&
+      sc.views.mats.length === 4 && !s.animBusy;
   }, null, { timeout: 15000 });
   const spare = await page.evaluate(() => {
     const s = window.__session, sc = window.__scene, L = sc.layout;
@@ -247,10 +247,10 @@ async function scenarioA(browser) {
     };
   });
   const savedAfterSpare = await savedSave(page);
-  check("A: spare mat adds a 5th mat, reflows the layout, costs one helper and persists",
-    spare.mats === 5 && spare.layoutNMats === 5 && spare.viewMats === 5 && spare.spare === 2 &&
+  check("A: spare mat adds a 4th mat, reflows the layout, costs one helper and persists",
+    spare.mats === 4 && spare.layoutNMats === 4 && spare.viewMats === 4 && spare.spare === 2 &&
       spare.helpersUsed === 1 && spare.spareUsed === true && spare.spareCount === "2" &&
-      spare.hudMats === "5" && /Spare mat opened/.test(spare.toast) && /spare mat/i.test(spare.aria) &&
+      spare.hudMats === "4" && /Spare mat opened/.test(spare.toast) && /spare mat/i.test(spare.aria) &&
       spare.spareMats === 1 && spare.fits && spare.status === "playing" &&
       savedAfterSpare.helpers.spare === 2,
     JSON.stringify(spare));
@@ -263,7 +263,7 @@ async function scenarioA(browser) {
     return { mats: s.state.mats.length, spare: s.save.helpers.spare, helpersUsed: s.helpersUsed, spareUsed: s.spareUsed };
   });
   check("A: spare mat can only be opened once per level",
-    spareAgain.mats === 5 && spareAgain.spare === 2 && spareAgain.helpersUsed === 1 && spareAgain.spareUsed === true,
+    spareAgain.mats === 4 && spareAgain.spare === 2 && spareAgain.helpersUsed === 1 && spareAgain.spareUsed === true,
     JSON.stringify(spareAgain));
 
   // exact hint via button: highlights solution[0], costs a helper, auto-clears
@@ -378,7 +378,7 @@ async function scenarioA(browser) {
     toast: document.getElementById("toast").textContent,
   }));
   check("A: empty inventory and sleeping checks refuse politely without charging",
-    e1.mats === 4 && e1.used === 0 && e2.focus === null && e2.used === 0 &&
+    e1.mats === 3 && e1.used === 0 && e2.focus === null && e2.used === 0 &&
       e3.used === 0 && e3.whistle === 3 && e3.undo === 0 && e4.used === 0 && e4.whistle === 0,
     JSON.stringify({ e1, e2, e3, e4 }));
   check("A: empty-inventory page has zero errors", empty.errors.length === 0, empty.errors.join(" | "));
@@ -401,6 +401,9 @@ async function scenarioB(browser) {
   });
   check("B: level 31 starts with two sleepers and full whistle inventory",
     before.sleepy.length === 2 && before.whistle === 3, JSON.stringify(before));
+  /* The sleeper troupe ids come from the board itself - they move whenever
+     the generator is retuned. */
+  const sleeperIds = before.sleepy.slice().sort((a, b) => a - b);
 
   await page.click("#hWhistle");
   await page.waitForFunction(() => window.__session.animBusy === true, null, { timeout: 5000 });
@@ -418,9 +421,9 @@ async function scenarioB(browser) {
       during.undo === 1 && during.moves === 0 && during.history === 0 && /Sleepyheads woken/.test(during.toast),
     JSON.stringify(during));
   await waitIdle(page, 60000);
-  const after = await page.evaluate(() => {
+  const after = await page.evaluate((ids) => {
     const s = window.__session, sc = window.__scene;
-    const views = [5, 8].map(id => {
+    const views = ids.map(id => {
       const v = sc.views.troupes.get(id);
       return v ? { sleepy: v.sleepy, blankets: v.blankets.filter(b => b.visible).length, pandas: v.pandas.filter(p => p.visible).length } : null;
     }).filter(Boolean);
@@ -431,7 +434,7 @@ async function scenarioB(browser) {
       aria: document.getElementById("ariaLive").textContent,
       count: document.getElementById("whistleCount").textContent,
     };
-  });
+  }, sleeperIds);
   check("B: whistle animation wakes both sleepers together and counts reveals",
     after.whistles === 1 && after.reveals === 2 && after.sleepy === 0 && after.views.length === 2 &&
       after.views.every(v => v.sleepy === false && v.blankets === 0 && v.pandas > 0) &&
@@ -441,20 +444,20 @@ async function scenarioB(browser) {
   // undo restores the sleepy state without corrupting moves/history
   await page.click("#btnUndo");
   await page.waitForFunction(() => !window.__session.animBusy && window.__session.undoStack.length === 0, null, { timeout: 10000 });
-  const undid = await page.evaluate(() => {
+  const undid = await page.evaluate((ids) => {
     const s = window.__session, sc = window.__scene;
-    const v5 = sc.views.troupes.get(5), v8 = sc.views.troupes.get(8);
+    const vs = ids.map(id => sc.views.troupes.get(id));
     return {
       sleepy: s.state.troupes.filter(t => t.sleepy).map(t => t.id).sort((a, b) => a - b),
       moves: s.moves, history: s.history.length, undo: s.undoStack.length,
       helpersUsed: s.helpersUsed, whistle: s.save.helpers.whistle,
-      viewsSleepy: [v5 && v5.sleepy, v8 && v8.sleepy],
-      blankets: [v5 && v5.blankets.filter(b => b.visible).length, v8 && v8.blankets.filter(b => b.visible).length],
+      viewsSleepy: vs.map(v => v && v.sleepy),
+      blankets: vs.map(v => v && v.blankets.filter(b => b.visible).length),
       undoDisabled: document.getElementById("btnUndo").disabled,
     };
-  });
+  }, sleeperIds);
   check("B: undo after whistle restores sleepers, views and leaves moves/history intact",
-    undid.sleepy.join(",") === "5,8" && undid.moves === 0 && undid.history === 0 && undid.undo === 0 &&
+    undid.sleepy.join(",") === sleeperIds.join(",") && undid.moves === 0 && undid.history === 0 && undid.undo === 0 &&
       undid.helpersUsed === 1 && undid.whistle === 2 && undid.viewsSleepy.every(Boolean) &&
       undid.blankets.every(n => n > 0) && undid.undoDisabled === true,
     JSON.stringify(undid));
@@ -646,7 +649,7 @@ async function scenarioD(browser) {
   check("D: Next level loads level 2 as journey with the saved position in step",
     next.level === 2 && next.mode === "journey" && next.moves === 0 && next.troupes === 6 && next.left === 16 &&
       next.label === "Level 2" && next.place === "Bamboo Hollow" && next.hudLeft === "16" &&
-      next.hudMats === "4" && next.hudMoves === "0" && next.url === "?level=2" &&
+      next.hudMats === "3" && next.hudMoves === "0" && next.url === "?level=2" &&
       next.viewTroupes === 6 && next.current && next.current.level === 2 && next.current.moves.length === 0,
     JSON.stringify(next));
   check("D: zero page/console errors", errors.length === 0, errors.join(" | "));

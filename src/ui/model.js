@@ -1,6 +1,6 @@
 // Pure view-model helpers for the DOM screens (title/map/shop/settings),
 // kept free of DOM and Phaser so they can be unit-tested in Node.
-import { PLACES, SHAPES, PATTERNS, PANDAS } from "../engine/index.js";
+import { PLACES, SHAPES, PATTERNS, PANDAS, MAX_LEVEL } from "../engine/index.js";
 
 export const BAMBOO_PER_COIN = 10;
 
@@ -149,7 +149,7 @@ export function equipItem(save, item) {
    "frontier" marks the one level that blocks the journey right now
    (PROGRESS_GATE_PLAN.md §2). */
 export function mapModel(save) {
-  const unlocked = Math.max(1, Math.min(100, Number(save && save.unlocked) || 1));
+  const unlocked = Math.max(1, Math.min(MAX_LEVEL, Number(save && save.unlocked) || 1));
   const cur = save && save.current && save.current.mode === "journey" ? save.current.level : null;
   const stars = (save && save.stars) || {};
   const skipped = (save && save.skipped) || {};

@@ -393,8 +393,8 @@ async function a11ySuite(browser) {
       buttons: nodes.filter((n) => n.tagName === "BUTTON").length,
     };
   });
-  check("A: the journey map renders 100 nodes with accessible labels",
-    mapA11y.count === 100 && mapA11y.names === 100 && mapA11y.buttons === 100, JSON.stringify(mapA11y));
+  check("A: the journey map renders 200 nodes with accessible labels",
+    mapA11y.count === 200 && mapA11y.names === 200 && mapA11y.buttons === 200, JSON.stringify(mapA11y));
   await clickId(page, "mapBack");
   await page.waitForFunction(() => document.querySelector("#titleScreen.active"), null, { timeout: 10000 });
   await clickId(page, "btnShop");
